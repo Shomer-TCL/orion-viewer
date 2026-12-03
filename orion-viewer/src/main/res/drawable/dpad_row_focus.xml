@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shomer copy: the D-pad row mark, visible on light and dark themes -->
+<!-- Shomer copy: the D-pad row mark, modern-1: blue outline, lighter fill -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="@color/dpad_mark_fill" />
-    <stroke android:width="3dp" android:color="@color/dpad_mark" />
+    <stroke android:width="2dp" android:color="@color/dpad_mark" />
 </shape>

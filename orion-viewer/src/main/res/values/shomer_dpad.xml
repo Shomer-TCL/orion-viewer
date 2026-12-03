@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shomer copy: keypad (TCL Flip 2) key map and D-pad strings -->
 <resources>
-    <color name="dpad_mark">#FFFFB300</color>
-    <color name="dpad_mark_fill">#4DFFB300</color>
+    <color name="dpad_mark">#FF3D8BFF</color>
+    <color name="dpad_mark_fill">#403D8BFF</color><!-- drawn on top of the row, so it stays see-through -->
+    <!-- Shomer modern look (modern-1): store palette -->
+    <color name="shomer_bg">#FF0B0E13</color>
+    <color name="shomer_surface">#FF161B22</color>
+    <color name="shomer_focus_fill">#FF1E2A3C</color>
+    <color name="shomer_fg">#FFF2F4F7</color>
+    <color name="shomer_dim">#FF9AA4B2</color>
+    <color name="shomer_accent">#FF3D8BFF</color>
+    <color name="shomer_line">#FF2A313C</color>
 
     <string name="action_zoom_in" translatable="false">Zoom in</string>
     <string name="action_zoom_out" translatable="false">Zoom out</string>

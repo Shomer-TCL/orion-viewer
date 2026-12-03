@@ -16,7 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import universe.constellation.orion.viewer.R
 
-/** The high contrast D-pad row mark: amber frame over a light amber wash, text stays readable. */
+/** The high contrast D-pad row mark: blue frame over a light blue wash (modern-1), text stays readable. */
 fun rowMark(context: Context): Drawable =
     ContextCompat.getDrawable(context, R.drawable.dpad_row_focus)!!
 
