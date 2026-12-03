@@ -28,6 +28,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Shomer copy: no network. No shipped library asks for INTERNET today (checked); this keeps
+         it out if one ever does (also Firebase, only built when google-services.json exists). -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
 
     <queries>
         <intent>

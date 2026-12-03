@@ -19,6 +19,8 @@
 
 package universe.constellation.orion.viewer
 
+import android.view.KeyEvent
+import universe.constellation.orion.viewer.dpad.tabbedScreenKey
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -101,6 +103,12 @@ class OrionHelpActivity : OrionBaseActivity() {
             tab.setContentDescription(R.string.menu_about_text)
             globalOptions.OPENED_SURVEY.observe(this) { tab.setIcon(contributionTabIcon(this, it)) }
         }
+    }
+
+    //Shomer copy: Left/Right switch tabs, Up/Down step through the page
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tabbedScreenKey(findViewById(R.id.viewpager), event, currentFocus)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {

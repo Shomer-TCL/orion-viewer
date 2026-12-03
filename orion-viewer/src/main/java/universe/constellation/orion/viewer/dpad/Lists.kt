@@ -1,0 +1,130 @@
+package universe.constellation.orion.viewer.dpad
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.view.KeyEvent
+import android.os.Bundle
+import android.view.View
+import android.widget.ListView
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
+import androidx.preference.PreferenceFragmentCompat
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import universe.constellation.orion.viewer.R
+
+/** The high contrast D-pad row mark: amber frame over a light amber wash, text stays readable. */
+fun rowMark(context: Context): Drawable =
+    ContextCompat.getDrawable(context, R.drawable.dpad_row_focus)!!
+
+/**
+ * D-pad for a [ListView]: Up/Down move exactly one enabled row and keep it on screen,
+ * the selected row is marked, OK opens it on release and a held OK runs [onHold] with
+ * the row's position. At the first or last row Up/Down are left to the platform, so focus
+ * can go on to the tabs or buttons around the list.
+ */
+fun ListView.installDpad(onHold: ((position: Int) -> Unit)? = null) {
+    selector = rowMark(context)
+    setDrawSelectorOnTop(true)
+    itemsCanFocus = false
+    val ok = OkHold()
+    setOnKeyListener { _, keyCode, event ->
+        when {
+            isUpDown(keyCode) -> event.action == KeyEvent.ACTION_DOWN && stepRow(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+            isOk(keyCode) -> {
+                val position = selectedItemPosition
+                if (position == ListView.INVALID_POSITION) return@setOnKeyListener false
+                ok.onKey(
+                    event,
+                    onClick = {
+                        val row = selectedView
+                        if (row != null && selectedItemPosition == position) {
+                            performItemClick(row, position, getItemIdAtPosition(position))
+                        }
+                    },
+                    onHold = onHold?.let { hold -> { hold(position) } }
+                )
+            }
+            else -> false
+        }
+    }
+}
+
+private fun ListView.stepRow(down: Boolean): Boolean {
+    val list = adapter ?: return false
+    val from = selectedItemPosition.takeIf { it != ListView.INVALID_POSITION }
+        ?: (if (down) firstVisiblePosition - 1 else lastVisiblePosition + 1)
+    var target = if (down) from + 1 else from - 1
+    while (target in 0 until list.count && !list.isEnabled(target)) {
+        target += if (down) 1 else -1
+    }
+    if (target !in 0 until list.count) return false
+
+    val top = listPaddingTop
+    val bottom = height - listPaddingBottom
+    val row = getChildAt(target - firstVisiblePosition)
+    val rowHeight = row?.height ?: selectedView?.height ?: 0
+    val offset = when {
+        row != null && row.top >= top && row.bottom <= bottom -> row.top - top
+        down -> bottom - top - rowHeight
+        else -> 0
+    }
+    setSelectionFromTop(target, offset.coerceAtLeast(0))
+    return true
+}
+
+/**
+ * Draws [rowMark] over the focused row of a [RecyclerView] (settings, outline). Drawn by the
+ * list, not set as the row background, so rebinding or recycling a row can't drop or leak it.
+ */
+fun RecyclerView.markFocusedRow() {
+    val mark = rowMark(context)
+    addItemDecoration(object : RecyclerView.ItemDecoration() {
+        override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            val row = parent.focusedChild ?: return
+            mark.setBounds(
+                row.left + row.translationX.toInt(), row.top + row.translationY.toInt(),
+                row.right + row.translationX.toInt(), row.bottom + row.translationY.toInt()
+            )
+            mark.draw(c)
+        }
+    })
+    //a row taking focus redraws only itself: repaint the list so the mark follows
+    viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> invalidate() }
+}
+
+/**
+ * Moves focus exactly one row of a focusable-row [RecyclerView] with a [LinearLayoutManager].
+ * Returns false at the first or last row, or if no row has focus.
+ */
+fun RecyclerView.stepFocusedRow(down: Boolean): Boolean {
+    val manager = layoutManager as? LinearLayoutManager ?: return false
+    val focused = focusedChild ?: return false
+    val from = getChildAdapterPosition(focused)
+    val count = adapter?.itemCount ?: 0
+    if (from == RecyclerView.NO_POSITION) return false
+    val target = if (down) from + 1 else from - 1
+    if (target !in 0 until count) return false
+
+    val row = manager.findViewByPosition(target)
+    if (row != null && row.top >= paddingTop && row.bottom <= height - paddingBottom) {
+        row.requestFocus()
+        return true
+    }
+    val offset = if (down) height - paddingTop - paddingBottom - focused.height else 0
+    manager.scrollToPositionWithOffset(target, offset.coerceAtLeast(0))
+    post { manager.findViewByPosition(target)?.requestFocus() }
+    return true
+}
+
+/** Marks the focused row of every settings list this activity shows (all settings screens). */
+fun FragmentActivity.markPreferenceRows() {
+    supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
+            if (f is PreferenceFragmentCompat) f.listView?.markFocusedRow()
+        }
+    }, true)
+}

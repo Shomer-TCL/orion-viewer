@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import universe.constellation.orion.viewer.*;
+import universe.constellation.orion.viewer.dpad.FlipKeysKt;
 
 import java.util.*;
 
@@ -33,8 +34,10 @@ public class OrionKeyBinderActivity extends OrionBaseActivity {
 
         Button button = findViewById(R.id.reset_bind);
         button.setOnClickListener(view -> {
-            getOrionApplication().getKeyBindingPrefs().removeAll();
-            adapter.clear();
+            //Shomer copy: reset goes back to the keypad key map, not to no keys at all
+            FlipKeysKt.resetFlipKeys(getOrionApplication().getKeyBindingPrefs());
+            adapter = new KeyListAdapter(this, (Map<String, Integer>) getOrionApplication().getKeyBindingPrefs().getAllProperties());
+            bindedKeys.setAdapter(adapter);
         });
 
         statusText = findViewById(R.id.key_binder_message);
@@ -53,6 +56,12 @@ public class OrionKeyBinderActivity extends OrionBaseActivity {
 
         bindedKeys.setFocusable(false);
         button.setFocusable(false);
+    }
+
+    //every key, the left soft key too, is captured here to be bound
+    @Override
+    protected boolean hasAppMenu() {
+        return false;
     }
 
     @Override

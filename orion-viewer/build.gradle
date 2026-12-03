@@ -81,8 +81,11 @@ android {
         targetSdkVersion orionTargetSdk
 
 
-        applicationId "universe.constellation.orion.viewer"
-        testApplicationId "universe.constellation.orion.viewer.test"
+        // Shomer copy: own app id, so it installs next to upstream Orion (code package/namespace unchanged)
+        applicationId "com.shomer.pdfreader"
+        testApplicationId "com.shomer.pdfreader.test"
+        // used by res/xml/user_pref_controls.xml for the <intent android:targetPackage> of settings screens
+        resValue "string", "shomer_app_id", applicationId
         testInstrumentationRunner "universe.constellation.orion.viewer.test.framework.Runner"
         if (isCIBuild) {
             archivesBaseName = "orion-viewer-$versionName-$githubBuildNumber"
@@ -90,7 +93,8 @@ android {
             archivesBaseName = "orion-viewer-$versionName" + (isAndroid40Build ? "-android40" : "")
         }
 
-        def analyticsPackage = "" + applicationId + ".analytics"
+        // the analytics classes live in the code package, not under the app id
+        def analyticsPackage = "universe.constellation.orion.viewer.analytics"
         buildConfigField "${analyticsPackage}.Analytics", "ANALYTICS", enableAnalytics ? "new ${analyticsPackage}.FireBaseAnalytics()" : "new ${analyticsPackage}.Analytics()"
     }
 
@@ -159,9 +163,10 @@ android {
             enable true
             universalApk false
             reset()
-            include "x86", "x86_64", "armeabi-v7a", "arm64-v8a"
+            // Shomer copy: ARM only (TCL Flip 2 is 32-bit ARM), x86/x86_64 dropped to cut build time
+            include "armeabi-v7a", "arm64-v8a"
             if (isAndroid40Build) {
-                exclude "x86_64", "arm64-v8a"
+                exclude "arm64-v8a"
             }
         }
     }

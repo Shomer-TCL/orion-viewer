@@ -74,6 +74,9 @@ class MainMenu(private val mainMenu: View, val activity: OrionViewerActivity) {
         }
     }
 
+    val isVisible: Boolean
+        get() = mainMenu.visibility == VISIBLE
+
     fun hideMenu() {
         mainMenu.visibility = View.INVISIBLE
     }

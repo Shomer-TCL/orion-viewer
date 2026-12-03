@@ -1,5 +1,6 @@
 package universe.constellation.orion.viewer.filemanager
 
+import universe.constellation.orion.viewer.dpad.installDpad
 import android.os.Bundle
 import android.os.Environment
 import android.view.View
@@ -72,6 +73,8 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
                     myActivity.openFile(file)
                 }
             }
+        //Shomer copy: D-pad steps one row, OK opens on release
+        listView.installDpad()
         val storages = requireContext().describeStorages()
         val startFolder = getStartFolder(storages)
         pathView.text = startFolder.absolutePath

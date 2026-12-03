@@ -1,3 +1,48 @@
+## Shomer copy
+
+This is a private copy of [Orion Viewer](https://github.com/max-kammerer/orion-viewer) by
+Michael Bogdanov & Co, made to run on the TCL Flip 2 (keypad, no touch, 240x320). Orion Viewer
+is free software under the GNU GPL v3.0; this copy stays under the same licence (see
+[LICENSE](LICENSE), unchanged), and all credit for the viewer goes to its authors.
+
+What changed:
+* App id `com.shomer.pdfreader` (installs next to upstream Orion; the code package is unchanged).
+* A full keypad key map as the default (fresh install; can still be rebound in Settings > Key binding).
+* Left soft key and MENU open a key friendly menu on every screen that has one; lists step one
+  row per D-pad press with a visible highlight, OK opens on release, held OK = context action.
+* In-app key map: hold OK or hold # in the viewer ("Keys", it shows the current bindings), with "Reset keys".
+* No INTERNET permission; ARM only builds (armeabi-v7a, arm64-v8a).
+
+Viewer keys (defaults):
+
+| Key | Press | Hold |
+|---|---|---|
+| D-pad Up / Down | Scroll the page | Scroll on |
+| D-pad Left / Right | Pan, or prev/next page at the edge | Scroll on |
+| OK | Menu (keys) | Keys help |
+| Left soft key | Menu (keys) | Options |
+| Right soft key | Next page | |
+| Vol + / Vol - | Zoom in / out | |
+| 1 | Outline (TOC) | Back (history) |
+| 2 | Go to page | |
+| 3 | Search | Forward (history) |
+| 4 | Previous page | First page |
+| 5 | Fit width | Fit page |
+| 6 | Next page | Last page |
+| 7 | Bookmarks | Book options |
+| 8 | Add bookmark | Fit height |
+| 9 | Night mode | Zoom dialog |
+| 0 | Open file | Options |
+| * | Rotate | Crop |
+| # | Full screen | Keys help |
+
+Elsewhere: file manager Left/Right switch Folders/Recent, held OK on a recent file removes it;
+held OK on a bookmark edits it; in the outline Left/Right switch Outline/History and held OK
+folds an entry; in search OK/Down = next hit, Up = previous hit; in menus 1-9 pick a row.
+Back always goes back.
+
+---
+
 ![GitHub code size](https://img.shields.io/github/languages/code-size/max-kammerer/orion-viewer.svg)
 ![GitHub Releases Downloads](https://img.shields.io/github/downloads/max-kammerer/orion-viewer/total.svg?label=GitHub%20Releases%20Downloads)
 ![GitHub release](https://img.shields.io/github/release/max-kammerer/orion-viewer.svg)

@@ -19,6 +19,7 @@
 
 package universe.constellation.orion.viewer.prefs
 
+import universe.constellation.orion.viewer.dpad.seedFlipKeys
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
@@ -87,7 +88,10 @@ class OrionApplication : Application(), DefaultLifecycleObserver {
     }
 
     val keyBindingPrefs: KeyBindingPreferences by lazy {
-        KeyBindingPreferences(getSharedPreferences("key_binding", MODE_PRIVATE))
+        KeyBindingPreferences(getSharedPreferences("key_binding", MODE_PRIVATE)).also {
+            //Shomer copy: the keypad key map is the default (written once, the user can rebind)
+            seedFlipKeys(options, it)
+        }
     }
 
     val analytics: Analytics by lazy {

@@ -19,6 +19,7 @@
 
 package universe.constellation.orion.viewer
 
+import universe.constellation.orion.viewer.dpad.installDpad
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
@@ -69,6 +70,11 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             log("bookmark id = " + bookmark.id + " page = " + bookmark.page)
             setResult(Activity.RESULT_OK, result)
             finish()
+        }
+        //Shomer copy: D-pad steps one row, OK opens on release, a held OK edits the bookmark
+        view.installDpad { position ->
+            view.getChildAt(position - view.firstVisiblePosition)
+                ?.findViewById<View>(R.id.bookmark_edit_entry)?.performClick()
         }
     }
 

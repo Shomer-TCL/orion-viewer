@@ -71,6 +71,17 @@
 
     <integer name="action_tap_action">60</integer>
 
+    <!-- Shomer copy: keypad actions -->
+    <integer name="action_zoom_in">70</integer>
+    <integer name="action_zoom_out">71</integer>
+    <integer name="action_scroll_up">72</integer>
+    <integer name="action_scroll_down">73</integer>
+    <integer name="action_scroll_left">74</integer>
+    <integer name="action_scroll_right">75</integer>
+    <integer name="action_key_menu">76</integer>
+    <integer name="action_keys_help">77</integer>
+    <integer name="action_night_mode">78</integer>
+
     <string name="action_key_select_text_new" translatable="false">SELECT_TEXT</string>
     <string name="action_key_select_word_and_translate_new" translatable="false">SELECT_WORD_AND_TRANSLATE</string>
     <string name="action_key_tap_action" translatable="false">TAP_ACTION</string>

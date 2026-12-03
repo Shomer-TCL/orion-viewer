@@ -1,5 +1,12 @@
 package universe.constellation.orion.viewer.outline
 
+import android.view.KeyEvent
+import universe.constellation.orion.viewer.dpad.OkHold
+import universe.constellation.orion.viewer.dpad.isLeftRight
+import universe.constellation.orion.viewer.dpad.isOk
+import universe.constellation.orion.viewer.dpad.isUpDown
+import universe.constellation.orion.viewer.dpad.markFocusedRow
+import universe.constellation.orion.viewer.dpad.stepFocusedRow
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -139,6 +146,53 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
              * outline and a short history on tab switches, and a narrower one wraps long or deeply
              * nested titles word by word in landscape and with large fonts (issue #246). */
             dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+            //Shomer copy: keypad. Up/Down one row, OK opens on release, a held OK folds or unfolds
+            //an outline entry, Left/Right switch between outline and history
+            list.markFocusedRow()
+            val ok = OkHold()
+            fun focusRow(position: Int) {
+                val manager = list.layoutManager as LinearLayoutManager
+                val target = if (position >= 0) position else manager.findFirstVisibleItemPosition()
+                if (target < 0) return
+                val row = manager.findViewByPosition(target)
+                if (row != null) row.requestFocus() else list.post { manager.findViewByPosition(target)?.requestFocus() }
+            }
+            dialog.setOnKeyListener { _, keyCode, event ->
+                val inList = list.focusedChild != null
+                when {
+                    isLeftRight(keyCode) -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            val next = if (tabs.selectedTabPosition == OUTLINE_TAB) HISTORY_TAB else OUTLINE_TAB
+                            tabs.getTabAt(next)?.select()
+                            list.post { focusRow(-1) }
+                        }
+                        true
+                    }
+                    isUpDown(keyCode) && inList ->
+                        event.action == KeyEvent.ACTION_DOWN && list.stepFocusedRow(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+                    isOk(keyCode) && inList -> {
+                        val row = list.focusedChild
+                        ok.onKey(
+                            event,
+                            onClick = { row?.performClick() },
+                            onHold = {
+                                val position = row?.let { list.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+                                if (list.adapter === outlineAdapter && outlineAdapter != null && position != RecyclerView.NO_POSITION) {
+                                    outlineAdapter.toggle(position)
+                                }
+                            }
+                        )
+                    }
+                    else -> false
+                }
+            }
+            list.post {
+                focusRow(
+                    if (list.adapter === outlineAdapter) outlineAdapter?.initialPosition ?: -1
+                    else (list.adapter as? HistoryAdapter)?.currentPosition ?: -1
+                )
+            }
 
             expandAll.setOnClickListener {
                 val adapter = outlineAdapter ?: return@setOnClickListener

@@ -1,5 +1,7 @@
 package universe.constellation.orion.viewer.filemanager
 
+import androidx.appcompat.app.AlertDialog
+import universe.constellation.orion.viewer.dpad.installDpad
 import android.os.Bundle
 import android.view.View
 import android.widget.AdapterView
@@ -32,10 +34,27 @@ class RecentListFragment : Fragment(R.layout.history_view) {
             }
         }
 
+        //Shomer copy: D-pad steps one row, OK opens on release, a held OK offers to remove the entry
+        listView.installDpad { position -> confirmRemove(position) }
+
         view.findViewById<ImageView>(R.id.enableTrash).setOnClickListener {
             (listView.adapter as? RecentListAdapter)?.showTrashButton = !((listView.adapter as? RecentListAdapter)?.showTrashButton ?: false)
             (listView.adapter as? RecentListAdapter)?.notifyDataSetChanged()
         }
+    }
+
+    private fun confirmRemove(position: Int) {
+        val adapter = listView.adapter as? RecentListAdapter ?: return
+        val entry = adapter.getItem(position) ?: return
+        AlertDialog.Builder(requireActivity())
+            .setTitle(entry.lastPathElement)
+            .setMessage(R.string.dpad_recent_remove)
+            .setPositiveButton(R.string.dpad_remove) { _, _ ->
+                adapter.remove(entry)
+                adapter.globalOptions.removeRecentEntry(entry)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onResume() {

@@ -49,6 +49,8 @@ class HistoryAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.history_entry, parent, false)
         val holder = Holder(view)
+        //Shomer copy: rows take D-pad focus (marked by markFocusedRow in showOutline)
+        view.isFocusable = true
         view.setOnClickListener {
             val position = holder.bindingAdapterPosition
             if (position == RecyclerView.NO_POSITION) return@setOnClickListener

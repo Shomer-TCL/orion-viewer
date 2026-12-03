@@ -41,6 +41,10 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import com.google.android.material.color.MaterialColors
 import universe.constellation.orion.viewer.device.AndroidDevice
+import universe.constellation.orion.viewer.dpad.isMenuKey
+import universe.constellation.orion.viewer.dpad.markPreferenceRows
+import universe.constellation.orion.viewer.dpad.menuItemsOf
+import universe.constellation.orion.viewer.dpad.showMenuList
 import universe.constellation.orion.viewer.device.Device
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivityBase
 import universe.constellation.orion.viewer.prefs.GlobalOptions
@@ -82,6 +86,8 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
         }
 
         super.onCreate(savedInstanceState)
+        //Shomer copy: a visible mark on the focused settings row
+        markPreferenceRows()
 
         device?.onCreate(this)
 
@@ -102,6 +108,36 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
                 }
             }
         }
+    }
+
+    //Shomer copy: the left soft key and MENU open the screen's menu (see dpad/MenuList.kt)
+    private var menuKeyDown = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isMenuKey(event.keyCode) && hasAppMenu()) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) menuKeyDown = true
+                    return true
+                }
+                KeyEvent.ACTION_UP -> {
+                    val wasDown = menuKeyDown
+                    menuKeyDown = false
+                    if (wasDown && !event.isCanceled) openAppMenu()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Whether the menu keys open [openAppMenu] here; the viewer maps them through its key bindings. */
+    protected open fun hasAppMenu(): Boolean =
+        this !is OrionViewerActivity && ::toolbar.isInitialized && menuItemsOf(toolbar.menu).isNotEmpty()
+
+    /** Opens this screen's menu: by default the toolbar menu as a key friendly list. */
+    protected open fun openAppMenu() {
+        showMenuList(this, title, toolbar.menu) { onOptionsItemSelected(it) }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

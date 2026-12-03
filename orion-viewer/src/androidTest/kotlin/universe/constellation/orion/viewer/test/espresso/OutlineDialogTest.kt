@@ -24,7 +24,7 @@ class OutlineDialogTest : BaseViewerActivityTest(BookDescription.SICP) {
         }
 
         val tree = device.wait(
-            Until.findObject(By.res("universe.constellation.orion.viewer", "mainTreeView")),
+            Until.findObject(By.res("com.shomer.pdfreader", "mainTreeView")),
             LONG_TIMEOUT
         )
         assertNotNull("Outline dialog with tree list did not appear", tree)
@@ -41,7 +41,7 @@ class OutlineDialogTest : BaseViewerActivityTest(BookDescription.SICP) {
         }
 
         val tree = device.wait(
-            Until.findObject(By.res("universe.constellation.orion.viewer", "mainTreeView")),
+            Until.findObject(By.res("com.shomer.pdfreader", "mainTreeView")),
             LONG_TIMEOUT
         )
         assertNotNull("Outline dialog with tree list did not appear", tree)
@@ -67,7 +67,7 @@ class OutlineDialogTest : BaseViewerActivityTest(BookDescription.SICP) {
         device.takeScreenshot(File("/sdcard/Download/orion/outline_dialog_history.png"))
 
         firstEntry.click()
-        device.wait(Until.gone(By.res("universe.constellation.orion.viewer", "mainTreeView")), LONG_TIMEOUT)
+        device.wait(Until.gone(By.res("com.shomer.pdfreader", "mainTreeView")), LONG_TIMEOUT)
         onActivity { activity ->
             org.junit.Assert.assertEquals(0, activity.controller!!.currentPage)
         }

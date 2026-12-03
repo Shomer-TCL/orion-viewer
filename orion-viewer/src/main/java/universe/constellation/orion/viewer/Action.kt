@@ -10,6 +10,11 @@ import androidx.annotation.StringRes
 import universe.constellation.orion.viewer.dialog.toDialogMargins
 import universe.constellation.orion.viewer.dialog.toMargins
 import universe.constellation.orion.viewer.dictionary.openDictionary
+import universe.constellation.orion.viewer.dpad.panOrTurn
+import universe.constellation.orion.viewer.dpad.scrollPage
+import universe.constellation.orion.viewer.dpad.showKeyMenu
+import universe.constellation.orion.viewer.dpad.showKeysHelp
+import universe.constellation.orion.viewer.dpad.zoomStep
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivityBase.Companion.DONT_OPEN_RECENT_FILE
 import universe.constellation.orion.viewer.formats.FileFormats
@@ -460,6 +465,67 @@ enum class Action(@StringRes val nameRes: Int, @IntegerRes idRes: Int, val group
             } else {
                 controller?.changeOrinatation("LANDSCAPE_INVERSE")
             }
+        }
+    },
+
+    //Shomer copy: keypad actions, see dpad/FlipKeys.kt
+    ZOOM_IN(R.string.action_zoom_in, R.integer.action_zoom_in, ActionGroup.VIEW) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            controller?.let { zoomStep(it, 1.25) }
+        }
+    },
+
+    ZOOM_OUT(R.string.action_zoom_out, R.integer.action_zoom_out, ActionGroup.VIEW) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            controller?.let { zoomStep(it, 0.8) }
+        }
+    },
+
+    NIGHT_MODE(R.string.action_night_mode, R.integer.action_night_mode, ActionGroup.VIEW) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            //the book's colour mode if it has one, else inverted colours
+            val view = activity.view
+            val bookMode = getColorMode(activity.orionApplication.currentBookParameters?.colorMode)
+            activity.fullScene.setColorMatrix(
+                if (view.isDefaultColorMatrix()) bookMode ?: getColorMode("CM_INVERTED") else null
+            )
+            view.invalidate()
+        }
+    },
+
+    SCROLL_UP(R.string.action_scroll_up, R.integer.action_scroll_up, ActionGroup.NAVIGATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            if (controller != null) scrollPage(activity, down = false)
+        }
+    },
+
+    SCROLL_DOWN(R.string.action_scroll_down, R.integer.action_scroll_down, ActionGroup.NAVIGATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            if (controller != null) scrollPage(activity, down = true)
+        }
+    },
+
+    SCROLL_LEFT(R.string.action_scroll_left, R.integer.action_scroll_left, ActionGroup.NAVIGATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            controller?.let { panOrTurn(activity, it, right = false) }
+        }
+    },
+
+    SCROLL_RIGHT(R.string.action_scroll_right, R.integer.action_scroll_right, ActionGroup.NAVIGATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            controller?.let { panOrTurn(activity, it, right = true) }
+        }
+    },
+
+    KEY_MENU(R.string.action_key_menu, R.integer.action_key_menu, ActionGroup.APPLICATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            showKeyMenu(activity)
+        }
+    },
+
+    KEYS_HELP(R.string.action_keys_help, R.integer.action_keys_help, ActionGroup.APPLICATION) {
+        override fun doAction(controller: Controller?, activity: OrionViewerActivity, parameter: Any?) {
+            showKeysHelp(activity)
         }
     },
 

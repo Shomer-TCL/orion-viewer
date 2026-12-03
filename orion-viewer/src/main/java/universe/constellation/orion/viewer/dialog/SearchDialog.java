@@ -138,6 +138,24 @@ public class SearchDialog extends DialogFragment {
         searchPrev.getBackground().setAlpha(ALPHA);
         searchPrev.setOnClickListener(v -> doSearch(searchField, controller.getCurrentPage(), -1, controller));
 
+        //Shomer copy: keypad. OK searches (or goes to the next hit), Down/Up go to the next/previous hit;
+        //Left/Right and every other key stay with the text field
+        searchField.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    doSearch(searchField, controller.getCurrentPage(), +1, controller);
+                }
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    doSearch(searchField, controller.getCurrentPage(), keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? +1 : -1, controller);
+                }
+                return true;
+            }
+            return false;
+        });
+
         OrionDrawScene view = orionViewerActivity.getView();
         view.addTask(lastSearchResultRenderer);
 

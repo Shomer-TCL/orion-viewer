@@ -1,5 +1,6 @@
 package universe.constellation.orion.viewer.prefs
 
+import universe.constellation.orion.viewer.dpad.installDpad
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
 import android.content.Intent
@@ -92,6 +93,8 @@ class ActionListActivity : OrionBaseActivity() {
             }
         }
         view.adapter = adapter
+        //Shomer copy: D-pad steps one row, OK picks on release
+        view.installDpad()
         rebuildRows()
 
         view.onItemClickListener = OnItemClickListener { _: AdapterView<*>?, _: View?, position: Int, _: Long ->

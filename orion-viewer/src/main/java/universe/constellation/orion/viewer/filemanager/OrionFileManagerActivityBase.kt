@@ -1,5 +1,8 @@
 package universe.constellation.orion.viewer.filemanager
 
+import android.view.KeyEvent
+import universe.constellation.orion.viewer.dpad.showMenuList
+import universe.constellation.orion.viewer.dpad.tabbedScreenKey
 import universe.constellation.orion.viewer.prefs.SettingsTransferUi
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -149,7 +152,7 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
     ): MenuItem {
         val item = menu.add(0, R.id.nav_locations, Menu.NONE, name)
         item.setIcon(getVectorDrawable(icon))
-        item.setOnMenuItemClickListener {
+        val open = {
             analytics.action("folderNavMenu")
             drawerLayout.closeDrawer(GravityCompat.START)
             if (viewPager.currentItem != 0) {
@@ -158,6 +161,8 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
             (supportFragmentManager.fragments.getOrNull(viewPager.currentItem) as? FoldersFragment)
                 ?.changeFolder(folder)?.run { true } ?: false
         }
+        item.setOnMenuItemClickListener { open() }
+        folderItems[item] = { open() }
         return item
     }
 
@@ -328,6 +333,28 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
             }
         }
     }
+
+    //Shomer copy: keypad. Left/Right switch tabs, Up/Down step through the contribution page,
+    //the left soft key and MENU show the drawer menu as a key friendly list
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!drawerLayout.isDrawerOpen(GravityCompat.START) &&
+            tabbedScreenKey(findViewById(R.id.viewpager), event, currentFocus)
+        ) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun hasAppMenu(): Boolean = true
+
+    override fun openAppMenu() {
+        drawerLayout.closeDrawer(GravityCompat.START)
+        showMenuList(this, getString(R.string.dpad_menu_title), navView.menu) { item ->
+            val folderAction = folderItems[item]
+            if (folderAction != null) folderAction() else onNavigationItemSelected(item)
+        }
+    }
+
+    /** The drawer's folder entries, run from the key menu (their click listener can't be read back). */
+    private val folderItems = HashMap<MenuItem, () -> Unit>()
 
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
         if (drawerLayoutListener.onOptionsItemSelected(item)) {

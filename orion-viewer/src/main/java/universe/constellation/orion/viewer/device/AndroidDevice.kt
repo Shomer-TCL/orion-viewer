@@ -50,7 +50,8 @@ open class AndroidDevice @JvmOverloads constructor(
     override fun onKeyUp(keyCode: Int, isLongPress: Boolean, operation: OperationHolder): Boolean {
         //check mapped keys
         when (keyCode) {
-            KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+            //Shomer copy: the left soft key opens the menu (see OrionViewerActivity.processKey)
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> {
                 operation.value = Device.PREV
                 return true
             }

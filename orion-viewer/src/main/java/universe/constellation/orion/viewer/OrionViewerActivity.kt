@@ -1,5 +1,11 @@
 package universe.constellation.orion.viewer
 
+import universe.constellation.orion.viewer.dpad.boundAction
+import universe.constellation.orion.viewer.dpad.isMenuKey
+import universe.constellation.orion.viewer.dpad.isOk
+import universe.constellation.orion.viewer.dpad.isTyping
+import universe.constellation.orion.viewer.dpad.repeatsWhenHeld
+import universe.constellation.orion.viewer.dpad.showKeyMenu
 import universe.constellation.orion.viewer.dialog.initOptionDialogPanel
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -495,7 +501,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         initPageNavigationValues(controller, pageSeeker, pageNumberText)
         controller?.let { pageNumberText.text = it.pageNumbering.label(it.currentPageNumbers().first) }
 
-        initOptionDialogPanel(apply = {
+        val goToTypedPage: () -> Unit = {
             val controller = controller
             if (pageNumberText.text.isNotEmpty() && controller != null) {
                 try {
@@ -512,7 +518,17 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                     showAndLogError(this@OrionViewerActivity, "Couldn't parse " + pageNumberText.text, ex)
                 }
             }
-        })
+        }
+        initOptionDialogPanel(apply = goToTypedPage)
+        //Shomer copy: OK in the page box goes to the page (on release); digits are typed as usual
+        pageNumberText.setOnKeyListener { _, keyCode, event ->
+            if (isOk(keyCode)) {
+                if (event.action == KeyEvent.ACTION_UP) goToTypedPage()
+                true
+            } else {
+                false
+            }
+        }
         pageNumberText.requestFocus()
     }
 
@@ -672,6 +688,19 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         log("onKeyUp key = " + keyCode + " " + event.isCanceled + " " + doKeyTrack(keyCode))
+        //Shomer copy: keypad handling, see dpad/FlipKeys.kt
+        if (isTyping(currentFocus)) return super.onKeyUp(keyCode, event)
+        if (isMainMenuVisible()) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || isMenuKey(keyCode)) {
+                if (!event.isCanceled) mainMenu.hideMenu()
+                return true
+            }
+            return super.onKeyUp(keyCode, event)
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            if (!event.isCanceled) showKeyMenu(this)
+            return true
+        }
         if (event.isCanceled) {
             log("Tracking = $keyCode")
             return super.onKeyUp(keyCode, event)
@@ -682,12 +711,31 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         log("onKeyDown = " + keyCode + " " + event.isCanceled + " " + doKeyTrack(keyCode))
+        //Shomer copy: a text field keeps its keys (numbers never run shortcuts while typing)
+        if (isTyping(currentFocus)) return super.onKeyDown(keyCode, event)
+        //the touch menu overlay: the D-pad moves between its buttons, Back / menu keys close it
+        if (isMainMenuVisible()) {
+            return if (keyCode == KeyEvent.KEYCODE_BACK || isMenuKey(keyCode)) true else super.onKeyDown(keyCode, event)
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU) return true
+        //a held D-pad key bound to scrolling scrolls on, unless its hold has an action of its own
+        if (event.repeatCount > 0 && repeatsOnHold(keyCode)) {
+            doAction(boundAction(orionApplication.keyBindingPrefs, keyCode))
+            return true
+        }
         if (doKeyTrack(keyCode, orionApplication.keyBindingPrefs)) {
             log("Tracking = $keyCode")
             event.startTracking()
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun isMainMenuVisible(): Boolean = isNewUI && mainMenu.isVisible
+
+    private fun repeatsOnHold(keyCode: Int): Boolean {
+        val keys = orionApplication.keyBindingPrefs
+        return boundAction(keys, keyCode).repeatsWhenHeld && keys.getInt(getPrefKey(keyCode, true), -1) == -1
     }
 
     private fun processKey(keyCode: Int, event: KeyEvent, isLong: Boolean): Boolean {
@@ -714,10 +762,18 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             changePage(resultHolder.value)
             return true
         }
+        //Shomer copy: an unbound left soft key still opens the menu
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT && !isLong) {
+            showKeyMenu(this)
+            return true
+        }
         return false
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if (isTyping(currentFocus) || isMainMenuVisible()) return false
+        //held scrolling was handled in onKeyDown; keep its release from running the short press
+        if (repeatsOnHold(keyCode)) return true
         return processKey(keyCode, event, true)
     }
 

@@ -10,6 +10,10 @@ android {
 
     defaultConfig {
         minSdkVersion orionMinSdk
+        // Shomer copy: native code only for the ABIs the app ships (see orion-viewer splits.abi)
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
 
         externalNativeBuild {
             cmake {

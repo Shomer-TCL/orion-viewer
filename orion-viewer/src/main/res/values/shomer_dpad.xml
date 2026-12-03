@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shomer copy: keypad (TCL Flip 2) key map and D-pad strings -->
+<resources>
+    <color name="dpad_mark">#FFFFB300</color>
+    <color name="dpad_mark_fill">#4DFFB300</color>
+
+    <string name="action_zoom_in" translatable="false">Zoom in</string>
+    <string name="action_zoom_out" translatable="false">Zoom out</string>
+    <string name="action_scroll_up" translatable="false">Scroll up</string>
+    <string name="action_scroll_down" translatable="false">Scroll down</string>
+    <string name="action_scroll_left" translatable="false">Scroll left, or previous page</string>
+    <string name="action_scroll_right" translatable="false">Scroll right, or next page</string>
+    <string name="action_key_menu" translatable="false">Menu (keys)</string>
+    <string name="action_keys_help" translatable="false">Keys</string>
+    <string name="action_night_mode" translatable="false">Night mode</string>
+
+    <string name="dpad_menu_title" translatable="false">Menu</string>
+    <string name="dpad_keys_title" translatable="false">Keys</string>
+    <string name="dpad_reset_keys" translatable="false">Reset keys</string>
+    <string name="dpad_reset_keys_question" translatable="false">Put every key back to the default key map?</string>
+    <string name="dpad_keys_reset_done" translatable="false">Keys reset</string>
+    <string name="dpad_close" translatable="false">Close</string>
+    <string name="dpad_back_meaning" translatable="false">Back / close</string>
+    <string name="dpad_recent_remove" translatable="false">Remove from recent files?</string>
+    <string name="dpad_remove" translatable="false">Remove</string>
+
+    <string name="dpad_key_ok" translatable="false">OK</string>
+    <string name="dpad_key_up" translatable="false">Up</string>
+    <string name="dpad_key_down" translatable="false">Down</string>
+    <string name="dpad_key_left" translatable="false">Left</string>
+    <string name="dpad_key_right" translatable="false">Right</string>
+    <string name="dpad_key_soft_left" translatable="false">L soft</string>
+    <string name="dpad_key_soft_right" translatable="false">R soft</string>
+    <string name="dpad_key_volume_up" translatable="false">Vol+</string>
+    <string name="dpad_key_volume_down" translatable="false">Vol-</string>
+    <string name="dpad_key_back" translatable="false">Back</string>
+    <string name="dpad_key_hold" translatable="false">%1$s hold</string>
+</resources>

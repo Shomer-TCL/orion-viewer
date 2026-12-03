@@ -6,7 +6,7 @@
     <application>
         <provider
             android:name="universe.constellation.orion.viewer.test.framework.SimpleFileProvider"
-            android:authorities="universe.constellation.orion.viewer.test.fileprovider"
+            android:authorities="com.shomer.pdfreader.test.fileprovider"
             android:exported="true"
             android:grantUriPermissions="true"
             android:enabled="true"

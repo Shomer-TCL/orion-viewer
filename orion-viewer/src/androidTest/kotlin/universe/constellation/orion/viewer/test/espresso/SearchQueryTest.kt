@@ -87,7 +87,7 @@ class SearchQueryTest : BaseViewerActivityTest(BookDescription.SICP) {
     }
 
     companion object {
-        private const val PACKAGE = "universe.constellation.orion.viewer"
+        private const val PACKAGE = "com.shomer.pdfreader"
         private const val QUERY = "lambda"
     }
 }
