@@ -2,7 +2,7 @@
 <resources>
     <string name="file_manager_title">Менеджер файлів</string>
     <string name="file_manager_fodlers">Каталоги</string>
-    <string name="file_manager_select_tip">Будь ласка, виділіть файл для відкриття в Orion Viewer</string>
+    <string name="file_manager_select_tip">Будь ласка, виділіть файл для відкриття в PDF Reader</string>
     <string name="file_manager_path">Шлях:</string>
     <string name="file_manager_documents">Документи</string>
     <string name="file_manager_downloads">Завантаження</string>

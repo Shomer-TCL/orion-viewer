@@ -145,6 +145,6 @@
     <string name="settings_import_confirm">Replace the current settings, tap zones and key bindings with those from the file?</string>
     <string name="settings_exported">Settings exported</string>
     <string name="settings_imported">Settings imported. Some of them apply after the app is restarted</string>
-    <string name="settings_import_failed">The file isn\'t an Orion Viewer settings file</string>
+    <string name="settings_import_failed">The file isn\'t an PDF Reader settings file</string>
     <string name="settings_transfer_failed">Couldn\'t access the file: %1$s</string>
 </resources>

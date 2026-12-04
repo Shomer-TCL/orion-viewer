@@ -21,10 +21,14 @@
 
             <com.google.android.material.tabs.TabLayout
                 android:id="@+id/sliding_tabs"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 app:layout_scrollFlags="scroll|enterAlways"
-                app:tabMode="auto"
+                app:tabMode="fixed"
+                app:tabGravity="fill"
+                app:tabMinWidth="0dp"
+                app:tabPaddingStart="4dp"
+                app:tabPaddingEnd="4dp"
                 app:tabIconTint="?attr/navIconTint"
                 app:tabTextAppearance="@style/TabNoAllCaps"
                 app:tabInlineLabel="true"/>

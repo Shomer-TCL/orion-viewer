@@ -41,7 +41,9 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import com.google.android.material.color.MaterialColors
 import universe.constellation.orion.viewer.device.AndroidDevice
+import universe.constellation.orion.viewer.dpad.installSoftKeyBar
 import universe.constellation.orion.viewer.dpad.isMenuKey
+import universe.constellation.orion.viewer.dpad.setSoftKeyLabels
 import universe.constellation.orion.viewer.dpad.markPreferenceRows
 import universe.constellation.orion.viewer.dpad.menuItemsOf
 import universe.constellation.orion.viewer.dpad.showMenuList
@@ -114,6 +116,13 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
     private var menuKeyDown = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        //Shomer copy: the right soft key is Back on every screen but the viewer (there it runs its key binding)
+        if (event.keyCode == KeyEvent.KEYCODE_SOFT_RIGHT && showsSoftKeyBar() && this !is OrionViewerActivity) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                onBackPressedDispatcher.onBackPressed()
+            }
+            return true
+        }
         if (isMenuKey(event.keyCode) && hasAppMenu()) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
@@ -129,6 +138,39 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Shomer copy: whether this screen gets the soft-key label bar (the key binder captures every key, so not there). */
+    protected open fun showsSoftKeyBar(): Boolean = true
+
+    /** The soft-key labels: left = menu when there is one, right = back. */
+    protected open fun softKeyLabels(): Pair<String, String> =
+        (if (hasAppMenu()) getString(R.string.dpad_soft_menu) else "") to getString(R.string.dpad_key_back)
+
+    /** Updates the bar's labels after the menu or the key bindings changed. */
+    fun refreshSoftKeys() {
+        if (!showsSoftKeyBar()) return
+        val (left, right) = softKeyLabels()
+        setSoftKeyLabels(this, left, right)
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (showsSoftKeyBar()) {
+            installSoftKeyBar(this)
+            window.decorView.post { refreshSoftKeys() }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.post { refreshSoftKeys() }
+    }
+
+    override fun onPrepareOptionsMenu(menu: android.view.Menu): Boolean {
+        val result = super.onPrepareOptionsMenu(menu)
+        window.decorView.post { refreshSoftKeys() }
+        return result
     }
 
     /** Whether the menu keys open [openAppMenu] here; the viewer maps them through its key bindings. */

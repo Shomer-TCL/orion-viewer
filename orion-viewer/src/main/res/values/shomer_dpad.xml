@@ -43,4 +43,10 @@
     <string name="dpad_key_volume_down" translatable="false">Vol-</string>
     <string name="dpad_key_back" translatable="false">Back</string>
     <string name="dpad_key_hold" translatable="false">%1$s hold</string>
+    <string name="dpad_soft_menu" translatable="false">Menu</string>
+    <string name="dpad_soft_next" translatable="false">Next</string>
+
+    <item name="dpad_softkey_bar" type="id"/>
+    <item name="dpad_softkey_left" type="id"/>
+    <item name="dpad_softkey_right" type="id"/>
 </resources>
