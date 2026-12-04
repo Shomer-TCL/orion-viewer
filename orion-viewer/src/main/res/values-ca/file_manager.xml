@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="file_manager_select_tip">Selecciona un fitxer per obrir amb Orion Viewer</string>
+    <string name="file_manager_select_tip">Selecciona un fitxer per obrir amb PDF Reader</string>
     <string name="file_manager_history">Historial</string>
     <string name="file_manager_contribution">Contribució</string>
     <string name="file_manager_path">Camí:</string>

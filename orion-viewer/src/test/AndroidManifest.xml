@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Robolectric unit tests only: androidx.test libraries need minSdk 19, the app supports 16. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-sdk tools:overrideLibrary="androidx.test.monitor,androidx.test.espresso.idling.resource,androidx.test.espresso,androidx.test.runner,androidx.test.ext.truth,androidx.test.core,androidx.test.ext.junit,androidx.test.services,androidx.tracing,androidx.concurrent.futures" />
+</manifest>

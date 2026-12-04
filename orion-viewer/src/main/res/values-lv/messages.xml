@@ -16,7 +16,7 @@
     <string name="string_cancel">Atcelt</string>
     <string name="string_close">Aizvērt</string>
     <string name="tap_zones_header">Navigācija, izmantojot Pieskāriena Zonas: noklusējuma darbības</string>
-    <string name="permission_directory_warning">Lai grāmatas tiktu rādītas mapju sarakstā, Orion Viewer nepieciešama piekļuve ierīces failiem. Tā tiek izmantota tikai grāmatu atrašanai un lasīšanai.\n\nBez tās jebkuru grāmatu var atvērt no citas lietotnes vai ar sānu izvēlnes vienumu “Select file in system”.</string>
+    <string name="permission_directory_warning">Lai grāmatas tiktu rādītas mapju sarakstā, PDF Reader nepieciešama piekļuve ierīces failiem. Tā tiek izmantota tikai grāmatu atrašanai un lasīšanai.\n\nBez tās jebkuru grāmatu var atvērt no citas lietotnes vai ar sānu izvēlnes vienumu “Select file in system”.</string>
     <string name="permission_grant">Piešķirt…</string>
     <string name="string_apply">Pielietot</string>
     <string name="password_for_file">Faila parole</string>

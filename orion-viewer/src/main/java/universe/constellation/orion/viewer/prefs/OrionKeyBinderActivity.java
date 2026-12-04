@@ -65,6 +65,11 @@ public class OrionKeyBinderActivity extends OrionBaseActivity {
     }
 
     @Override
+    protected boolean showsSoftKeyBar() {
+        return false;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         updateButtons();

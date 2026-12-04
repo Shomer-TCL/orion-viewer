@@ -1,0 +1,118 @@
+package universe.constellation.orion.viewer
+
+import android.Manifest
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
+import universe.constellation.orion.viewer.prefs.OrionKeyBinderActivity
+import universe.constellation.orion.viewer.prefs.OrionPreferenceActivityX
+import java.io.File
+
+/**
+ * TCL Flip 2 (240x320, Android 11): every screen shows the soft-key label bar and the right soft key
+ * goes back (in the viewer it runs its key binding, Next page by default).
+ * Writes a picture of each screen to the folder in system property shots.dir (if set).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], qualifiers = "w240dp-h320dp-mdpi")
+class FlipSoftKeysTest {
+
+    @Before fun permissions() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(
+            Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE
+        )
+    }
+
+    private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    private fun shot(a: Activity, name: String, rightLabel: String = "Back") {
+        idle()
+        val dir = System.getProperty("shots.dir")
+        if (dir != null) {
+            val view = a.window.decorView
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY)
+            )
+            view.layout(0, 0, 240, 320)
+            val bmp = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            File(dir).mkdirs()
+            File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // AFTER-ONLY
+        val bar = a.findViewById<View>(R.id.dpad_softkey_bar)
+        assertEquals("$name: soft-key bar", View.VISIBLE, bar?.visibility)
+        assertEquals("$name: right label", rightLabel, a.findViewById<TextView>(R.id.dpad_softkey_right).text.toString())
+        // END AFTER-ONLY
+    }
+
+    private fun <T : Activity> open(c: Class<T>): T = Robolectric.buildActivity(c).setup().get()
+
+    @Test fun fileManager() = shot(open(OrionFileManagerActivity::class.java), "files")
+    @Test fun help() = shot(open(OrionHelpActivity::class.java), "help")
+    @Test fun settings() = shot(open(OrionPreferenceActivityX::class.java), "settings")
+    @Test fun keyBinder() {
+        val a = open(OrionKeyBinderActivity::class.java)
+        idle()
+        // AFTER-ONLY
+        assertEquals("the key binder captures every key, no bar", null, a.findViewById<View>(R.id.dpad_softkey_bar))
+        // END AFTER-ONLY
+    }
+
+    // AFTER-ONLY
+    private fun key(a: Activity, action: Int, code: Int) {
+        val t = SystemClock.uptimeMillis()
+        a.window.callback.dispatchKeyEvent(KeyEvent(t, t, action, code, 0))
+    }
+
+    @Test fun menuLabelWhereLeftKeyOpensMenu() {
+        val a = open(OrionFileManagerActivity::class.java)
+        idle()
+        assertEquals("Menu", a.findViewById<TextView>(R.id.dpad_softkey_left).text.toString())
+    }
+
+    @Test fun rightSoftKeyGoesBack() {
+        val a = open(OrionPreferenceActivityX::class.java)
+        key(a, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertFalse("not on key down", a.isFinishing)
+        key(a, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertTrue("finished on key up", a.isFinishing)
+    }
+
+    @Test fun barAddedOncePerScreen() {
+        val controller = Robolectric.buildActivity(OrionHelpActivity::class.java).setup()
+        controller.pause().resume()
+        controller.pause().resume()
+        idle()
+        var bars = 0
+        fun count(v: View) {
+            if (v.id == R.id.dpad_softkey_bar) bars++
+            if (v is ViewGroup) for (i in 0 until v.childCount) count(v.getChildAt(i))
+        }
+        count(controller.get().window.decorView)
+        assertEquals(1, bars)
+    }
+
+    @Test fun appIsCalledPdfReader() {
+        assertEquals("PDF Reader", RuntimeEnvironment.getApplication().getString(R.string.app_name))
+    }
+    // END AFTER-ONLY
+}

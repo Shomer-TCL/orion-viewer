@@ -4,7 +4,7 @@
     <string name="file_manager_fodlers">Thư mục</string>
     <string name="file_manager_history">Lịch sử</string>
     <string name="file_manager_contribution">Đóng góp</string>
-    <string name="file_manager_select_tip">Vui lòng chọn một tệp tin để mở trong Orion Viewer</string>
+    <string name="file_manager_select_tip">Vui lòng chọn một tệp tin để mở trong PDF Reader</string>
     <string name="file_manager_path">Đường dẫn:</string>
     <string name="file_manager_documents">Tài liệu</string>
     <string name="file_manager_downloads">Tải xuống</string>

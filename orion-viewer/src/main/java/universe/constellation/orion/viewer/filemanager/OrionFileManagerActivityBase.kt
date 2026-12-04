@@ -332,6 +332,17 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
                 }
             }
         }
+
+        //Shomer copy: on a narrow screen (Flip 2, 240px) the three labelled tabs don't fit:
+        //show icons only, keep the label as the content description
+        if (resources.configuration.screenWidthDp < 360) {
+            for (i in 0 until tabLayout.tabCount) {
+                tabLayout.getTabAt(i)?.apply {
+                    contentDescription = text
+                    text = null
+                }
+            }
+        }
     }
 
     //Shomer copy: keypad. Left/Right switch tabs, Up/Down step through the contribution page,
