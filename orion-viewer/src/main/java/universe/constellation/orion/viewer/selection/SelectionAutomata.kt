@@ -38,6 +38,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
     private val singleWordDelta: Float
 
     private var activeHandler: Handler? = null
+    private var activePointerId: Int? = null
 
     private var actions: SelectedTextActions? = null
     private var actionsIdentity: Any? = null
@@ -109,18 +110,31 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
                 }
             }
 
-            STATE.MOVING_HANDLER -> if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_MOVE) {
-                activeHandler!!.x += event.x - lastX
-                activeHandler!!.y += event.y - lastY
-                recordLastEvent(event)
-
-                updateSelectionAndGetText(getSelectedText())
-
-                if (action == MotionEvent.ACTION_UP) {
-                    state = STATE.ACTIVE_SELECTION
+            STATE.MOVING_HANDLER -> {
+                val pointerId = activePointerId
+                val pointerIndex = if (pointerId == null) -1 else event.findPointerIndex(pointerId)
+                val handler = activeHandler
+                if (pointerIndex < 0 || handler == null) {
+                    closeSelection()
+                    return true
                 }
-            } else {
-                result = false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                        val isEnd = event.actionMasked != MotionEvent.ACTION_MOVE
+                        if (!isEnd || event.actionIndex == pointerIndex) {
+                            handler.x += event.getX(pointerIndex) - lastX
+                            handler.y += event.getY(pointerIndex) - lastY
+                            recordLastEvent(event, pointerIndex)
+                            updateSelectionAndGetText(getSelectedText())
+                            if (isEnd) {
+                                activePointerId = null
+                                state = STATE.ACTIVE_SELECTION
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN -> Unit
+                    else -> result = false
+                }
             }
 
             else -> result = false
@@ -157,7 +171,9 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
                 }
 
                 STATE.MOVING_HANDLER -> {
-                    recordLastEvent(event)
+                    val pointerIndex = event.actionIndex
+                    activePointerId = event.getPointerId(pointerIndex)
+                    recordLastEvent(event, pointerIndex)
                 }
 
                 else -> {
@@ -168,9 +184,9 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
         return result
     }
 
-    private fun recordLastEvent(event: MotionEvent) {
-        lastX = event.x
-        lastY = event.y
+    private fun recordLastEvent(event: MotionEvent, pointerIndex: Int) {
+        lastX = event.getX(pointerIndex)
+        lastY = event.getY(pointerIndex)
     }
 
     private fun setHandlers(start: PointF, end: PointF) {
@@ -312,6 +328,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
         this.isRectSelection = true
         clearActions()
         activeHandler = null
+        activePointerId = null
     }
 
     private fun currentSelectionOwner(): Controller? = selectionOwner?.takeIf {
@@ -330,6 +347,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
         selectionOwner = null
         state = STATE.CANCELED
         activeHandler = null
+        activePointerId = null
         clearActions()
         if (dialog.isShowing) dialog.dismiss()
     }
