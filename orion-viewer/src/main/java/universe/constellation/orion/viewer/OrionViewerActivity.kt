@@ -748,8 +748,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             } catch (_: BookmarkAccessor.ImportBusyException) {
                 showWarning(R.string.bookmark_import_write_busy)
             } catch (e: Exception) {
-                e.printStackTrace()
-                analytics.error(e)
+                val diagnostic = e.safeDocumentDiagnostic()
+                log(diagnostic)
+                analytics.error(diagnostic, "Bookmark save failed")
 
                 //TODO show common error dialog
                 val buider = createThemedAlertBuilder()
