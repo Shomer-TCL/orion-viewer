@@ -21,6 +21,7 @@ import universe.constellation.orion.viewer.PageSize
 import universe.constellation.orion.viewer.document.Document
 import universe.constellation.orion.viewer.document.Page
 import universe.constellation.orion.viewer.errorInDebug
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 
 open class CorePageView(
     val pageNum: Int,
@@ -32,8 +33,9 @@ open class CorePageView(
     private val analytics = controller.activity.analytics
 
     private val handler = CoroutineExceptionHandler { _, ex ->
-        errorInDebug("Processing error for page $pageNum", ex)
-        analytics.error(ex)
+        val diagnostic = ex.safeDocumentDiagnostic()
+        errorInDebug("Processing error for page " + pageNum, diagnostic)
+        analytics.error(diagnostic, "Reader page processing failed")
     }
 
     private val renderingPageJobs = SupervisorJob(rootJob)

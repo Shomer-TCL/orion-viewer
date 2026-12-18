@@ -16,6 +16,7 @@ import universe.constellation.orion.viewer.layout.LayoutPosition
 import universe.constellation.orion.viewer.layout.calcPageLayout
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.logTrace
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 import universe.constellation.orion.viewer.offsetAtFraction
 import universe.constellation.orion.viewer.selection.PageAndSelection
 import kotlin.math.abs
@@ -50,8 +51,9 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     private val analytics = controller.activity.analytics
 
     private val handler = CoroutineExceptionHandler { _, ex ->
-        errorInDebug("Processing error in PageLayoutManager", ex)
-        analytics.error(ex)
+        val diagnostic = ex.safeDocumentDiagnostic()
+        errorInDebug("Processing error in PageLayoutManager", diagnostic)
+        analytics.error(diagnostic, "Reader layout processing failed")
     }
 
     val bitmapManager: BitmapManager = BitmapManager(this)

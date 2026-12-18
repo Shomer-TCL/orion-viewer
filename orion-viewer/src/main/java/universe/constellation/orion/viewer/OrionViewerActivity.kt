@@ -811,7 +811,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 }
             }
         } catch (ex: Exception) {
-            log(ex)
+            log(ex.safeDocumentDiagnostic())
         }
         globalOptions.saveRecentFiles()
     }

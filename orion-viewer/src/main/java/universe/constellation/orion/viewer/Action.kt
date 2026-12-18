@@ -384,7 +384,7 @@ enum class Action(@StringRes val nameRes: Int, @IntegerRes idRes: Int, val group
                     )
                 } catch (e: IllegalArgumentException) {
                     //the file is outside the provider roots (file_paths.xml)
-                    activity.analytics.error(e, "share: $path")
+                    activity.analytics.error(e.safeDocumentDiagnostic(), "Document share URI unavailable")
                     activity.showWarning(R.string.msg_share_file_failed)
                     return
                 }

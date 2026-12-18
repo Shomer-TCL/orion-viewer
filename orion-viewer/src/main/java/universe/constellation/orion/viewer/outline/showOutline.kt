@@ -26,6 +26,7 @@ import universe.constellation.orion.viewer.NavKind
 import universe.constellation.orion.viewer.OrionViewerActivity
 import universe.constellation.orion.viewer.R
 import universe.constellation.orion.viewer.log
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 
 private const val OUTLINE_TAB = 0
 private const val HISTORY_TAB = 1
@@ -81,8 +82,9 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                         controller.goToPage(item.page)
                         dialog.dismiss()
                     } catch (e: Exception) {
-                        log(e)
-                        activity.analytics.error(e, item.toString())
+                        val diagnostic = e.safeDocumentDiagnostic()
+                        log(diagnostic)
+                        activity.analytics.error(diagnostic, "Outline navigation failed at page " + item.page)
                         activity.showWarning(activity.getString(R.string.wrong_outline_item, e.message))
                     }
                 }
