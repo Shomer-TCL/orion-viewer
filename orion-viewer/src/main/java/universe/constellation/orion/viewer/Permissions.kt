@@ -43,18 +43,30 @@ object Permissions {
     }
 
     @JvmStatic
-    fun Activity.checkAndRequestStorageAccessPermissionOrReadOne(code: Int, doRequest: Boolean = true): Boolean {
+    fun Activity.checkAndRequestStorageAccessPermissionOrReadOne(code: Int, doRequest: Boolean = true): Boolean =
+        checkAndRequestStorageAccess(code, doRequest)
+
+    internal enum class ReadAccessChannel { RUNTIME, SETTINGS }
+
+    internal fun Activity.checkAndRequestStorageAccess(
+        code: Int,
+        doRequest: Boolean,
+        beforeLaunch: ((ReadAccessChannel) -> Unit)? = null,
+    ): Boolean {
         if (isAtLeastAndroidR() && createManageAppStorageIntent().resolveActivity(packageManager) != null) {
             if (!Environment.isExternalStorageManager()) {
                 if (doRequest) {
                     val intent = createManageAppStorageIntent()
+                    beforeLaunch?.invoke(ReadAccessChannel.SETTINGS)
                     startActivityForResult(intent, code)
                 }
             } else {
                 return true
             }
         } else if (isAtLeastAndroidM()) {
-            return checkPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE, code, doRequest)
+            return checkPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE, code, doRequest) {
+                beforeLaunch?.invoke(ReadAccessChannel.RUNTIME)
+            }
         } else {
             return true
         }
@@ -106,12 +118,19 @@ object Permissions {
             else true
 
     @JvmStatic
-    private fun checkPermission(activity: Activity, permission: String, code: Int = ASK_PERMISSION_COMMON, doRequest: Boolean = true): Boolean {
+    private fun checkPermission(
+        activity: Activity,
+        permission: String,
+        code: Int = ASK_PERMISSION_COMMON,
+        doRequest: Boolean = true,
+        beforeLaunch: (() -> Unit)? = null,
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val hasPermission = activity.checkSelfPermission(permission)
             if (hasPermission != PackageManager.PERMISSION_GRANTED) {
                 if (doRequest) {
                     log("Request ($code) permission $permission")
+                    beforeLaunch?.invoke()
                     activity.requestPermissions(arrayOf(permission), code)
                 }
                 return false

@@ -20,10 +20,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.FallbackDialogs.Companion.saveFileByUri
-import universe.constellation.orion.viewer.Permissions.checkAndRequestStorageAccessPermissionOrReadOne
 import universe.constellation.orion.viewer.Permissions.hasReadStoragePermission
 import universe.constellation.orion.viewer.analytics.FALLBACK_DIALOG
-import universe.constellation.orion.viewer.analytics.PERMISSION_ASKED
 import universe.constellation.orion.viewer.android.isAtLeastKitkat
 import universe.constellation.orion.viewer.android.isContentScheme
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
@@ -149,7 +147,8 @@ open class FallbackDialogs {
          }
 
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-             builder.setOnDismissListener { _ ->
+             builder.setOnDismissListener { dialog ->
+                 activity.fallbackWindowDismissed(dialog)
                  activity.analytics.dialog(FALLBACK_DIALOG, false)
              }
          }
@@ -174,10 +173,13 @@ open class FallbackDialogs {
         uri: Uri,
         intent: Intent
     ) {
+        if (!activity.ownsFallbackWindow(intent, alertDialog)) {
+            alertDialog.dismiss()
+            return
+        }
         when (id) {
             R.string.fileopen_permissions_grant_read -> {
-                activity.reportPermission(PERMISSION_ASKED)
-                activity.checkAndRequestStorageAccessPermissionOrReadOne(Permissions.ASK_READ_PERMISSION_FOR_BOOK_OPEN)
+                activity.requestBookStorageAccess(intent)
                 alertDialog.dismiss()
             }
 

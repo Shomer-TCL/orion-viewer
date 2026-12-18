@@ -10,10 +10,12 @@ import universe.constellation.orion.viewer.dpad.showKeyMenu
 import universe.constellation.orion.viewer.dialog.initOptionDialogPanel
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -33,7 +35,10 @@ import universe.constellation.orion.viewer.formats.OpenProblem
 import universe.constellation.orion.viewer.FallbackDialogs.Companion.saveFileByUri
 import universe.constellation.orion.viewer.FileUtil.beautifyFileSize
 import universe.constellation.orion.viewer.Permissions.ASK_READ_PERMISSION_FOR_BOOK_OPEN
+import universe.constellation.orion.viewer.Permissions.ReadAccessChannel
+import universe.constellation.orion.viewer.Permissions.checkAndRequestStorageAccess
 import universe.constellation.orion.viewer.Permissions.hasReadStoragePermission
+import universe.constellation.orion.viewer.analytics.PERMISSION_ASKED
 import universe.constellation.orion.viewer.analytics.PERMISSION_FROM_BOOK
 import universe.constellation.orion.viewer.analytics.PERMISSION_RESULT
 import universe.constellation.orion.viewer.analytics.PERMISSION_SHOWN
@@ -176,9 +181,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (ASK_READ_PERMISSION_FOR_BOOK_OPEN == requestCode) {
-            log("Permission callback $requestCode...")
-            reportPermission(PERMISSION_RESULT)
-            processIntentAndCheckPermission(intent ?: return)
+            finishBookStorageAccess(ReadAccessChannel.RUNTIME)
         }
     }
 
@@ -205,15 +208,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private fun askReadPermissionOrOpenExisting(fileInfo: FileInfo, intent: Intent) {
         log("Checking permissions for: $fileInfo")
         myState = MyState.WAITING_ACTION
-        if (fileInfo.isRestrictedAccessPath() || hasReadStoragePermission(this)) {
-            FallbackDialogs().createPrivateResourceFallbackDialog(this, fileInfo, intent).show()
-        } else {
-            reportPermission(PERMISSION_SHOWN)
-            FallbackDialogs().createGrantReadPermissionsDialog(
-                this@OrionViewerActivity,
-                fileInfo,
-                intent
-            ).show()
+        showFallbackWindow(intent) {
+            if (fileInfo.isRestrictedAccessPath() || hasReadStoragePermission(this)) {
+                FallbackDialogs().createPrivateResourceFallbackDialog(this, fileInfo, intent)
+            } else {
+                reportPermission(PERMISSION_SHOWN)
+                FallbackDialogs().createGrantReadPermissionsDialog(this, fileInfo, intent)
+            }
         }
     }
 
@@ -238,6 +239,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         openGeneration++
         activeOpenRequest = intent
+        closeFallbackWindow()
         retirePasswordPrompt()
         if (bookmarkRequest?.page != null && bookmarkRequest?.generation != openGeneration) bookmarkRequest = null
         intentResolution?.cancel()
@@ -285,13 +287,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         val readError = fileInfo?.readError
         if (readError != null) {
             //the provider refuses the uri: no way to read the data from it in any form
-            FallbackDialogs().createUnreadableSourceFallbackDialog(this, intent, readError).show()
+            showFallbackWindow(intent) { FallbackDialogs().createUnreadableSourceFallbackDialog(this, intent, readError) }
             destroyController()
             return
         }
 
         if (fileInfo == null || filePath.isNullOrBlank()) {
-            FallbackDialogs().createBadIntentFallbackDialog(this, null, intent).show()
+            showFallbackWindow(intent) { FallbackDialogs().createBadIntentFallbackDialog(this, null, intent) }
             destroyController()
             return
         }
@@ -782,6 +784,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     override fun onDestroy() {
         openGeneration++
         activeOpenRequest = null
+        closeFallbackWindow()
         retirePasswordPrompt()
         super.onDestroy()
         log("onDestroy")
@@ -1155,6 +1158,61 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         return false
     }
 
+    private var fallbackWindow: Dialog? = null
+
+    private fun showFallbackWindow(source: Intent, create: () -> Dialog) {
+        if (!ownsOpenRequest(source)) return
+        closeFallbackWindow()
+        val dialog = create()
+        fallbackWindow = dialog
+        dialog.show()
+    }
+
+    internal fun ownsFallbackWindow(source: Intent, dialog: DialogInterface): Boolean {
+        val window = fallbackWindow ?: return false
+        return window === dialog && window.isShowing && ownsOpenRequest(source)
+    }
+
+    internal fun fallbackWindowDismissed(dialog: DialogInterface) {
+        if (fallbackWindow === dialog) fallbackWindow = null
+    }
+
+    private fun closeFallbackWindow() {
+        val previous = fallbackWindow
+        fallbackWindow = null
+        previous?.dismiss()
+    }
+
+    private class StorageAccessRequest(val generation: Long, val uri: Uri, val channel: ReadAccessChannel)
+
+    private var storageAccessRequest: StorageAccessRequest? = null
+
+    internal fun requestBookStorageAccess(source: Intent) {
+        val uri = source.data ?: return
+        if (storageAccessRequest != null || !ownsOpenRequest(source)) return
+        val generation = openGeneration
+        reportPermission(PERMISSION_ASKED)
+        val granted = try {
+            checkAndRequestStorageAccess(ASK_READ_PERMISSION_FOR_BOOK_OPEN, doRequest = true) { channel ->
+                storageAccessRequest = StorageAccessRequest(generation, uri, channel)
+            }
+        } catch (e: RuntimeException) {
+            if (storageAccessRequest?.generation == generation) storageAccessRequest = null
+            throw e
+        }
+        // The app might already have gained access since the fallback was shown.
+        if (granted && pickerSource(generation, uri) === source) processIntentAndCheckPermission(source)
+    }
+
+    private fun finishBookStorageAccess(channel: ReadAccessChannel) {
+        val request = storageAccessRequest ?: return
+        if (request.channel != channel) return
+        storageAccessRequest = null
+        val source = pickerSource(request.generation, request.uri) ?: return
+        reportPermission(PERMISSION_RESULT)
+        processIntentAndCheckPermission(source)
+    }
+
     private class SaveAsRequest(val generation: Long, val uri: Uri)
     private class BookmarkRequest(
         val generation: Long, val uri: Uri, val path: String, val size: Long, val bookId: Long,
@@ -1222,6 +1280,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        storageAccessRequest?.let { request ->
+            outState.putBundle("orion.storageAccessRequest", Bundle().apply {
+                putString("uri", request.uri.toString())
+                putString("channel", request.channel.name)
+                putBoolean("live", pickerSource(request.generation, request.uri) != null)
+            })
+        }
         saveAsRequest?.let { request ->
             outState.putBundle("orion.saveAsRequest", Bundle().apply {
                 putString("uri", request.uri.toString())
@@ -1245,6 +1310,12 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         fun restoredGeneration(saved: Bundle, uri: Uri): Long =
             if (saved.getBoolean("live") && intent.data == uri) openGeneration + 1 else -1L
 
+        state?.getBundle("orion.storageAccessRequest")?.let { saved ->
+            val uri = saved.getString("uri")?.let(Uri::parse) ?: return@let
+            val channel = ReadAccessChannel.values().firstOrNull { it.name == saved.getString("channel") }
+                ?: return@let
+            storageAccessRequest = StorageAccessRequest(restoredGeneration(saved, uri), uri, channel)
+        }
         state?.getBundle("orion.saveAsRequest")?.let { saved ->
             saved.getString("uri")?.let(Uri::parse)?.let { uri ->
                 saveAsRequest = SaveAsRequest(restoredGeneration(saved, uri), uri)
@@ -1302,8 +1373,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             }
 
             PERMISSION_READ_RESULT -> {
-                reportPermission(PERMISSION_RESULT)
-                processIntentAndCheckPermission(intent ?: return)
+                finishBookStorageAccess(ReadAccessChannel.SETTINGS)
             }
         }
     }
