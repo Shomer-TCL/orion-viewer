@@ -155,11 +155,12 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
         val open = {
             analytics.action("folderNavMenu")
             drawerLayout.closeDrawer(GravityCompat.START)
+            pendingDrawerFolder = folder
             if (viewPager.currentItem != 0) {
                 viewPager.setCurrentItem(0, false)
             }
-            (supportFragmentManager.fragments.getOrNull(viewPager.currentItem) as? FoldersFragment)
-                ?.changeFolder(folder)?.run { true } ?: false
+            (viewPager.adapter as? SimplePagerAdapter)?.foldersPage?.let(::onFoldersPageAvailable)
+            true
         }
         item.setOnMenuItemClickListener { open() }
         folderItems[item] = { open() }
@@ -296,10 +297,31 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
         openFile(Uri.fromFile(file))
     }
 
+    private var pendingDrawerFolder: File? = null
+
+    internal fun onFoldersPageAvailable(page: FoldersFragment) {
+        if (isFinishing || isDestroyed) return
+        val pending = pendingDrawerFolder ?: return
+        val pager = findViewById<ViewPager>(R.id.viewpager)
+        if (pager.currentItem != 0 || page.view == null ||
+            (pager.adapter as? SimplePagerAdapter)?.foldersPage !== page) return
+        pendingDrawerFolder = null
+        page.changeFolder(pending)
+    }
+
     private fun initFileManager() {
         val viewPager = findViewById<ViewPager>(R.id.viewpager)
         val addSupportTab = this@OrionFileManagerActivityBase is OrionFileManagerActivity
-        viewPager.adapter = SimplePagerAdapter(supportFragmentManager).apply {
+        viewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
+            override fun onPageSelected(position: Int) {
+                if (position != 0) {
+                    pendingDrawerFolder = null
+                } else {
+                    (viewPager.adapter as? SimplePagerAdapter)?.foldersPage?.let(::onFoldersPageAvailable)
+                }
+            }
+        })
+        viewPager.adapter = SimplePagerAdapter(supportFragmentManager, ::onFoldersPageAvailable).apply {
             if (showRecentsAndSavePath) {
                 addFragment(RecentListFragment())
             }

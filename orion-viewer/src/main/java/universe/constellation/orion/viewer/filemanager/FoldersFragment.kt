@@ -93,6 +93,7 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
         grant.setOnClickListener {
             myActivity.requestPermissions(PERMISSION_FROM_FOLDER)
         }
+        myActivity.onFoldersPageAvailable(this)
     }
 
     private fun setupGotoButtonIfExists(panel: LinearLayout, folder: Folder) {
