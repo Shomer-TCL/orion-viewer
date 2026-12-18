@@ -894,6 +894,22 @@ done:
     return count > 0;
 }
 
+#ifdef ORION_FOR_ANDROID
+JNIEXPORT jint JNICALL
+JNI_FN(DjvuDocument_resolvePageByNameUtf8)(JNIEnv *env, jclass type, jlong docl, jbyteArray jname) {
+    if (jname == NULL) return -1;
+    const jsize length = (*env)->GetArrayLength(env, jname);
+    if (length < 1) return -1;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, jname, NULL);
+    if (bytes == NULL) return -1;
+    int page = -1;
+    if (bytes[length - 1] == 0 && memchr(bytes, 0, (size_t) (length - 1)) == NULL) {
+        page = ddjvu_document_search_pageno((ddjvu_document_t *) docl, (const char *) bytes);
+    }
+    (*env)->ReleaseByteArrayElements(env, jname, bytes, JNI_ABORT);
+    return page;
+}
+#else
 JNIEXPORT jint JNICALL
 JNI_FN(DjvuDocument_resolvePageByName)(JNIEnv *env, jclass type, jlong docl, jstring jname) {
     ddjvu_document_t *doc = (ddjvu_document_t *) docl;
@@ -903,6 +919,7 @@ JNI_FN(DjvuDocument_resolvePageByName)(JNIEnv *env, jclass type, jlong docl, jst
     (*env)->ReleaseStringUTFChars(env, jname, name);
     return pageno;
 }
+#endif
 
 JNIEXPORT jboolean JNICALL
 JNI_FN(DjvuDocument_getPageText)(JNIEnv *env, jclass type, jlong contextl, jlong docl, jint pageNumber, jobject stringBuilder,

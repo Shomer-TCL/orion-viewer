@@ -18,6 +18,7 @@ import universe.constellation.orion.viewer.describeFileHeader
 import universe.constellation.orion.viewer.pdf.DocInfo
 import universe.constellation.orion.viewer.traceTiming
 import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -298,11 +299,13 @@ class DjvuDocument(
         @JvmStatic
         fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long {
             require('\u0000' !in filename) { "Invalid DjVu filename" }
-            // JNI's GetStringUTFChars uses modified UTF-8; DjVuLibre expects standard UTF-8.
-            val encoded = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(filename))
-            val terminated = ByteArray(encoded.remaining() + 1)
-            encoded.get(terminated, 0, terminated.size - 1)
-            return openFileUtf8(terminated, context, info, useCache)
+            return openFileUtf8(toUtf8CString(filename), context, info, useCache)
+        }
+
+        // JNI's GetStringUTFChars uses modified UTF-8; DjVuLibre expects standard UTF-8.
+        private fun toUtf8CString(value: String): ByteArray {
+            val encoded = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value))
+            return ByteArray(encoded.remaining() + 1).also { encoded.get(it, 0, it.size - 1) }
         }
 
         @JvmStatic @Synchronized
@@ -346,7 +349,18 @@ class DjvuDocument(
         external fun getPageLinks(context: Long, doc: Long, pageNumber: Int, urls: ArrayList<*>, rects: ArrayList<*>): Boolean
 
         /** Zero based page for a page number, component id or title, or -1. */
+        @JvmStatic
+        fun resolvePageByName(doc: Long, name: String): Int {
+            if ('\u0000' in name) return -1
+            val encoded = try {
+                toUtf8CString(name)
+            } catch (_: CharacterCodingException) {
+                return -1
+            }
+            return resolvePageByNameUtf8(doc, encoded)
+        }
+
         @JvmStatic @Synchronized
-        external fun resolvePageByName(doc: Long, name: String): Int
+        private external fun resolvePageByNameUtf8(doc: Long, name: ByteArray): Int
     }
 }
