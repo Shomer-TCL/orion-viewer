@@ -12,13 +12,12 @@ internal fun SharedPreferences.readActionSlot(key: String, defaultValue: Int): I
 open class PreferenceWrapper(val prefs: SharedPreferences)  {
 
     fun getIntFromStringProperty(key: String?, defaultValue: Int): Int {
-        val value = prefs.getString(key, null)
-        val newIntValue = if (value == null || "" == value) {
-            defaultValue
-        } else {
-            value.toInt()
+        val value = try {
+            prefs.getString(key, null)
+        } catch (_: ClassCastException) {
+            return defaultValue
         }
-        return newIntValue
+        return value?.toIntOrNull() ?: defaultValue
     }
 
     open fun getInt(key: String, defaultValue: Int): Int {
