@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatDialog
 import android.view.View
 import android.view.Window
 import android.widget.*
+import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.layout.CropMargins
 import universe.constellation.orion.viewer.OrionViewerActivity
 import universe.constellation.orion.viewer.R
@@ -16,14 +17,14 @@ fun CropMargins.toDialogMargins() = intArrayOf(left, right, top, bottom, evenLef
 fun IntArray.toMargins(evenCrop: Boolean, cropMode: Int) =
         CropMargins(this[0], this[1], this[2], this[3], this[4], this[5], evenCrop, cropMode)
 
-class CropDialog(cropMargins: CropMargins, val activity: OrionViewerActivity) : AppCompatDialog(activity) {
+class CropDialog(private val owner: Controller, val activity: OrionViewerActivity) : AppCompatDialog(activity) {
 
     /** What the dialog opened with, for the revert button. */
-    private val initialMargins = cropMargins
+    private val initialMargins = owner.margins
 
-    private val cropMargins = cropMargins.toDialogMargins()
-    private val evenCrop = cropMargins.evenCrop
-    private val cropMode = cropMargins.cropMode
+    private val cropMargins = initialMargins.toDialogMargins()
+    private val evenCrop = initialMargins.evenCrop
+    private val cropMode = initialMargins.cropMode
 
     companion object {
         const val CROP_RESTRICTION_MIN = -10
@@ -100,10 +101,11 @@ class CropDialog(cropMargins: CropMargins, val activity: OrionViewerActivity) : 
         val radioGroup = findViewById<View>(R.id.crop_mode) as RadioGroup
 
         fun preview() {
+            if (!activity.ownsBookOption(this, owner)) return
             val radioButtonId = radioGroup.checkedRadioButtonId
             val radioButton = radioGroup.findViewById<View>(radioButtonId)
             val mode = radioGroup.indexOfChild(radioButton)
-            activity.controller?.changeCropMargins(cropMargins.toMargins(checkBox.isChecked, mode))
+            owner.changeCropMargins(cropMargins.toMargins(checkBox.isChecked, mode))
         }
 
         initOptionDialogPanel(
@@ -113,10 +115,12 @@ class CropDialog(cropMargins: CropMargins, val activity: OrionViewerActivity) : 
             },
             preview = ::preview,
             revert = {
-                initialMargins.toDialogMargins().copyInto(cropMargins)
-                //the even flag and the mode come back from the values the dialog opened with
-                updateView()
-                activity.controller?.changeCropMargins(initialMargins)
+                if (activity.ownsBookOption(this, owner)) {
+                    initialMargins.toDialogMargins().copyInto(cropMargins)
+                    // The even flag and mode come from the book that opened this dialog.
+                    updateView()
+                    owner.changeCropMargins(initialMargins)
+                }
             }
         )
 
@@ -193,8 +197,8 @@ class CropDialog(cropMargins: CropMargins, val activity: OrionViewerActivity) : 
 
 }
 
-fun create(context: OrionViewerActivity, cropMargins: CropMargins): CropDialog {
-    val appCompatDialog = CropDialog(cropMargins, context)
+fun create(context: OrionViewerActivity, owner: Controller): CropDialog {
+    val appCompatDialog = CropDialog(owner, context)
     appCompatDialog.supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
     return appCompatDialog
 }

@@ -562,13 +562,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         val minus = findMyViewById(R.id.page_picker_minus) as ImageButton
         val pageOwner = controller
         initPageNavControls(this@OrionViewerActivity, pageSeeker, minus, plus, pageNumberText,
-            navigationOwner = { pageOwner?.takeIf { this@OrionViewerActivity.controller === it } })
+            navigationOwner = { pageOwner?.takeIf { ownsBookOption(this, it) } })
         initPageNavigationValues(pageOwner, pageSeeker, pageNumberText)
         pageOwner?.let { pageNumberText.text = it.pageNumbering.label(it.currentPageNumbers().first) }
 
         val goToTypedPage: () -> Unit = {
             val controller = pageOwner
-            if (pageNumberText.text.isNotEmpty() && controller != null && this@OrionViewerActivity.controller === controller) {
+            if (pageNumberText.text.isNotEmpty() && controller != null && ownsBookOption(this, controller)) {
                 try {
                     //the number is the one printed in the book, see the book page numbering options
                     val numbering = controller.pageNumbering
@@ -594,8 +594,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                     val text = pageNumberText.text.toString()
                     OkHold.Target(
                         stillOwns = {
-                            isShowing && pageNumberText.hasFocus() && pageNumberText.hasWindowFocus() &&
-                                pageOwner != null && this@OrionViewerActivity.controller === pageOwner &&
+                            pageNumberText.hasFocus() && pageNumberText.hasWindowFocus() &&
+                                pageOwner != null && ownsBookOption(this, pageOwner) &&
                                 pageNumberText.text.toString() == text
                         },
                         click = goToTypedPage,
@@ -611,7 +611,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         pageNumberText.requestFocus()
     }
 
-    private fun AppCompatDialog.initZoomScreen() {
+    private fun AppCompatDialog.initZoomScreen(owner: Controller) {
         //zoom screen
         val spinner = findMyViewById(R.id.zoom_spinner) as Spinner
         val zoomValueAsText = findMyViewById(R.id.zoom_picker_message) as EditText
@@ -641,10 +641,11 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
 
         //what the dialog opened with, for the revert button
-        val initialZoom = controller!!.zoom10000Factor
+        val initialZoom = owner.zoom10000Factor
         fun preview() {
+            if (!ownsBookOption(this, owner)) return
             val index = spinner.selectedItemPosition
-            controller!!.changeZoom(if (index == 0) (java.lang.Float.parseFloat(zoomValueAsText.text.toString()) * 100).toInt() else -1 * (index - 1))
+            owner.changeZoom(if (index == 0) (java.lang.Float.parseFloat(zoomValueAsText.text.toString()) * 100).toInt() else -1 * (index - 1))
         }
         initOptionDialogPanel(
             apply = {
@@ -653,8 +654,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             },
             preview = ::preview,
             revert = {
-                controller!!.changeZoom(initialZoom)
-                actualizeZoomOptions()
+                if (ownsBookOption(this, owner)) {
+                    owner.changeZoom(initialZoom)
+                    actualizeZoomOptions(owner)
+                }
             }
         )
 
@@ -686,19 +689,19 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         //by width
         spinner.setSelection(1)
-        actualizeZoomOptions()
+        actualizeZoomOptions(owner)
     }
 
-    private fun AppCompatDialog.actualizeZoomOptions() {
+    private fun AppCompatDialog.actualizeZoomOptions(owner: Controller) {
         val zoomSeek = findMyViewById(R.id.zoom_picker_seeker) as SeekBar
         val textView = findMyViewById(R.id.zoom_picker_message) as TextView
         val spinner = findMyViewById(R.id.zoom_spinner) as Spinner
 
-        var zoom = controller!!.zoom10000Factor
+        var zoom = owner.zoom10000Factor
         val spinnerIndex: Int
         if (zoom in -3..0) {
             spinnerIndex = -zoom + 1
-            zoom = (10000 * controller!!.currentPageZoom).toInt()
+            zoom = (10000 * owner.currentPageZoom).toInt()
         } else {
             spinnerIndex = 0
             textView.text = (zoom / 100f).toString()
@@ -707,11 +710,12 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         spinner.setSelection(spinnerIndex)
     }
 
-    private fun AppCompatDialog.initAddBookmarkScreen() {
+    private fun AppCompatDialog.initAddBookmarkScreen(owner: Controller, openedPage: Int, bookInfo: LastPageInfo?) {
         initOptionDialogPanel(apply = {
+            if (!ownsBookOption(this, owner) || bookInfo == null || lastPageInfo !== bookInfo) return@initOptionDialogPanel
             val text = findMyViewById(R.id.add_bookmark_text) as EditText
             try {
-                insertBookmark(controller!!.currentPage, text.text.toString())
+                insertBookmark(openedPage, text.text.toString())
                 dismiss()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -986,9 +990,21 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         return true
     }
 
-    private fun createOptionDialog(screenId: Int): AppCompatDialog? {
+    private var activeBookOption: AppCompatDialog? = null
+
+    internal fun ownsBookOption(dialog: AppCompatDialog, owner: Controller): Boolean =
+        activeBookOption === dialog && dialog.isShowing && controller === owner && owner.rootJob.isActive &&
+            !isFinishing && (Build.VERSION.SDK_INT < 17 || !isDestroyed)
+
+    private fun closeBookOption() {
+        val previous = activeBookOption
+        activeBookOption = null
+        previous?.dismiss()
+    }
+
+    private fun createOptionDialog(screenId: Int, owner: Controller, page: Int, bookInfo: LastPageInfo?): AppCompatDialog? {
         val dialog = if (CROP_SCREEN == screenId) {
-            create(this, controller?.margins ?: return null)
+            create(this, owner)
         } else {
             val dialog = AppCompatDialog(this)
             dialog.supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1002,12 +1018,12 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
                 ZOOM_SCREEN -> {
                     dialog.setContentView(R.layout.zoom_dialog)
-                    dialog.initZoomScreen()
+                    dialog.initZoomScreen(owner)
                 }
 
                 ADD_BOOKMARK_SCREEN -> {
                     dialog.setContentView(R.layout.add_bookmark_dialog)
-                    dialog.initAddBookmarkScreen()
+                    dialog.initAddBookmarkScreen(owner, page, bookInfo)
                 }
 
                 else -> errorInDebugOr("Unknown id = $screenId") { return dialog }
@@ -1136,18 +1152,19 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     fun showOrionDialog(screenId: Int, action: Action?, parameter: Any?) {
-        //every option dialog reads the opened book: none while it is loading or failed to open
-        if (controller == null) {
+        // Every option dialog belongs to the book that supplied its initial values.
+        val owner = controller ?: run {
             log("Option dialog $screenId requested without a book")
             return
         }
         if (screenId != -1) {
-            val dialog = createOptionDialog(screenId) ?: return
+            val page = owner.currentPage
+            val bookInfo = lastPageInfo
+            val dialog = createOptionDialog(screenId, owner, page, bookInfo) ?: return
 
             if (action === Action.ADD_BOOKMARK) {
                 val parameterText = parameter as String?
 
-                val page = controller!!.currentPage
                 val newText = orionApplication.getBookmarkAccessor()
                     .selectExistingBookmark(bookId, page, parameterText)
 
@@ -1158,6 +1175,11 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 (dialog.findMyViewById(R.id.add_bookmark_text) as EditText).setText(if (notOverride) newText else parameterText)
             }
 
+            closeBookOption()
+            activeBookOption = dialog
+            dialog.setOnDismissListener {
+                if (activeBookOption === dialog) activeBookOption = null
+            }
             dialog.show()
         }
     }
@@ -1275,6 +1297,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     private fun destroyController() {
         viewerPress = null
+        closeBookOption()
         log("Controller: destroy")
         (supportFragmentManager.findFragmentByTag("search") as? SearchDialog)?.let {
             it.onControllerClosing()
