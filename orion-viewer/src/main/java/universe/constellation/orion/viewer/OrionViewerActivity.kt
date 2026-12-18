@@ -356,7 +356,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             true
         } catch (e: IOException) {
             analytics.error(
-                RuntimeException("Warning: no read access, sdk=${Build.VERSION.SDK_INT}, storage=${Permissions.storageAccess(this@OrionViewerActivity)}", e)
+                e.safeDocumentDiagnostic(),
+                "Warning: no read access, sdk=" + Build.VERSION.SDK_INT +
+                    ", storage=" + Permissions.storageAccess(this@OrionViewerActivity)
             )
             false
         }
