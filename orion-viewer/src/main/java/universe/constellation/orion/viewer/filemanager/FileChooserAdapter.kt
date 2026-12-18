@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.R
@@ -61,6 +62,8 @@ class FileChooserAdapter(
             hasParent = result.third
 
             notifyDataSetChanged()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log(e)
         }

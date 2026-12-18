@@ -6,6 +6,7 @@ import androidx.activity.result.ActivityResultCaller
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +90,8 @@ class SettingsTransferUi(
             val message = try {
                 withContext(Dispatchers.IO) { work() }
                 app.getString(doneMessage)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IllegalArgumentException) {
                 log("Settings transfer: ${e.message}")
                 app.getString(R.string.settings_import_failed)
