@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -67,11 +68,14 @@ class OrionBookmarkActivity : OrionBaseActivity() {
     )
 
     private class ImportPicker(val code: Int, val origin: BookOrigin?)
-    private class ImportPreview(val request: ImportPicker, val snapshot: RandomAccessFile) {
+    private class ImportPreview(val request: ImportPicker) {
+        var snapshot: RandomAccessFile? = null
         var job: Job? = null
         var dialog: AlertDialog? = null
         var index: BookmarkPreviewIndex? = null
         var handedOff = false
+
+        fun takeSnapshot(): RandomAccessFile? = snapshot.also { snapshot = null }
     }
 
     private class ConfirmedImport(
@@ -353,7 +357,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         previous.job?.cancel()
         previous.dialog?.dismiss()
         runCatching { previous.index?.close() }
-        runCatching { previous.snapshot.close() }
+        runCatching { previous.takeSnapshot()?.close() }
     }
 
     // Use a seekable app-private snapshot with no directory entry once bytes are written.
@@ -379,19 +383,19 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
     private fun preparePreview(request: ImportPicker, uri: Uri) {
         closePreview()
-        val snapshot = try {
-            openPrivateSnapshot()
-        } catch (e: Exception) {
-            showBookmarkOperationError("Couldn't open file", e)
-            return
-        }
-        val preview = ImportPreview(request, snapshot)
+        val preview = ImportPreview(request)
         activePreview = preview
         preview.job = lifecycleScope.launch {
             var shown = false
+            var snapshotOpened = false
+            var unclaimedSnapshot: RandomAccessFile? = null
             var openedIndex: BookmarkPreviewIndex? = null
             try {
                 val indexed = withContext(Dispatchers.IO) {
+                    val snapshot = openPrivateSnapshot()
+                    unclaimedSnapshot = snapshot
+                    snapshotOpened = true
+                    currentCoroutineContext().ensureActive()
                     val index = BookmarkPreviewIndex.open(cacheDir, request.code == IMPORT_ALL)
                     openedIndex = index
                     index.begin()
@@ -420,7 +424,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
                                     return read
                                 }
 
-                                // The enclosing use owns the provider; the preview owns the snapshot.
+                                // The enclosing use owns the provider; this worker still owns the snapshot.
                                 override fun close() = Unit
                             }
                             indexBooks(stagedInput, index)
@@ -444,17 +448,27 @@ class OrionBookmarkActivity : OrionBaseActivity() {
                     return@launch
                 }
                 preview.index = indexed
+                preview.snapshot = checkNotNull(unclaimedSnapshot)
+                unclaimedSnapshot = null
                 showImportPreview(preview, indexed)
                 shown = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (ownsPreview(preview)) showBookmarkOperationError("Couldn't parse book parameters", e)
+                if (ownsPreview(preview)) {
+                    val message = if (snapshotOpened) "Couldn't parse book parameters" else "Couldn't open file"
+                    showBookmarkOperationError(message, e)
+                }
             } finally {
                 if (!shown) {
                     if (activePreview === preview) activePreview = null
                     runCatching { openedIndex?.close() }
-                    runCatching { snapshot.close() }
+                    val abandonedSnapshot = preview.takeSnapshot() ?: unclaimedSnapshot
+                    if (abandonedSnapshot != null) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            runCatching { abandonedSnapshot.close() }
+                        }
+                    }
                 }
             }
         }
@@ -481,7 +495,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             if (activePreview === preview) activePreview = null
             if (!preview.handedOff) {
                 runCatching { index.close() }
-                runCatching { preview.snapshot.close() }
+                runCatching { preview.takeSnapshot()?.close() }
             }
         }
 
@@ -576,6 +590,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
     private fun startImport(preview: ImportPreview, index: BookmarkPreviewIndex, toBook: BookNameAndSize?, expected: BookOrigin) {
         if (!ownsPreview(preview) || activeApply != null) return
+        val snapshot = preview.snapshot ?: return
         val progress = ProgressDialog(this).apply {
             setMessage(getString(R.string.bookmark_import_in_progress))
             isIndeterminate = true
@@ -589,8 +604,9 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             return
         }
 
-        val apply = ConfirmedImport(expected, preview.snapshot, index, progress)
+        val apply = ConfirmedImport(expected, snapshot, index, progress)
         // The button auto-dismisses the preview when it returns; its resources now belong to apply.
+        preview.takeSnapshot()
         preview.handedOff = true
         activePreview = null
         activeApply = apply
