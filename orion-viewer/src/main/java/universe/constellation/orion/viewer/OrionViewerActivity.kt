@@ -1197,13 +1197,17 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     fun startSearch() {
-        if (controller != null) {
+        if (controller != null && !supportFragmentManager.isStateSaved &&
+            supportFragmentManager.findFragmentByTag("search") == null) {
             SearchDialog.newInstance().show(supportFragmentManager, "search")
         }
     }
 
     private fun destroyController() {
         log("Controller: destroy")
+        (supportFragmentManager.findFragmentByTag("search") as? SearchDialog)?.let {
+            it.onControllerClosing()
+        }
         view.setDimensionAware(null)
         controller?.destroy()
         controller = null

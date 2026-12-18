@@ -26,6 +26,8 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Build
 import android.util.DisplayMetrics
+import android.graphics.RectF
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,8 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,7 +54,10 @@ import universe.constellation.orion.viewer.document.withPage
 import universe.constellation.orion.viewer.layout.CropMargins
 import universe.constellation.orion.viewer.layout.LayoutPosition
 import universe.constellation.orion.viewer.layout.LayoutStrategy
+import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy
 import universe.constellation.orion.viewer.util.ColorUtil
+import universe.constellation.orion.viewer.view.CorePageView
+import universe.constellation.orion.viewer.view.getPageInfo
 import universe.constellation.orion.viewer.view.PageLayoutManager
 import universe.constellation.orion.viewer.view.PageView
 import universe.constellation.orion.viewer.view.ViewDimensionAware
@@ -65,6 +72,55 @@ class Controller(
 ) : ViewDimensionAware {
 
     val scope = CoroutineScope(context + rootJob)
+
+    class SearchHit(val searchBoxes: Array<RectF>, val info: PageInfo)
+
+    interface SearchObserver {
+        fun progress(page: Int)
+        fun complete(hit: SearchHit?, failed: Boolean)
+    }
+
+    // Search owns page adapters only while its controller-owned job is running.
+    // Document teardown joins rootJob, including each search and its crop/data children.
+    fun launchDocumentSearch(text: String, start: Int, step: Int, layout: SimpleLayoutStrategy,
+                             observer: SearchObserver): Job = scope.launch {
+        val hit = try {
+            var found: SearchHit? = null
+            var index = start
+            while (index in 0 until document.pageCount) {
+                ensureActive()
+                withContext(Dispatchers.Main.immediate) { observer.progress(index) }
+                val page = document.getOrCreatePageAdapter(index)
+                try {
+                    val boxes = page.searchText(text)
+                    if (!boxes.isNullOrEmpty()) {
+                        ensureActive()
+                        val pageOwner = Job(coroutineContext[Job])
+                        try {
+                            page.readPageDataForRendering()
+                            val pageView = CorePageView(index, document, this@Controller, pageOwner, page)
+                            val info = pageView.getPageInfo(layout)
+                            found = SearchHit(Array(boxes.size) { RectF(boxes[it]) }, info)
+                        } finally {
+                            withContext(NonCancellable) { pageOwner.cancelAndJoin() }
+                        }
+                    }
+                } finally {
+                    page.destroy()
+                }
+                if (found != null) break
+                index += step
+            }
+            found
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Document search failed", e)
+            withContext(Dispatchers.Main.immediate) { observer.complete(null, true) }
+            return@launch
+        }
+        withContext(Dispatchers.Main.immediate) { observer.complete(hit, false) }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val renderingDispatcher = Dispatchers.Default.limitedParallelism(
