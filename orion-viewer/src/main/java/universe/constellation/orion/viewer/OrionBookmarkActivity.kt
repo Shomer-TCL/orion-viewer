@@ -31,9 +31,17 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
 import universe.constellation.orion.viewer.Permissions.checkWritePermission
 import universe.constellation.orion.viewer.bookmarks.BookNameAndSize
@@ -48,11 +56,23 @@ import java.util.*
 
 class OrionBookmarkActivity : OrionBaseActivity() {
 
-    private var bookId: Long = 0
+    private class BookOrigin(
+        val resultBookId: Long, val book: BookNameAndSize?, val path: String?, val numbering: PageNumbering,
+    )
 
-    /** Bookmarks are shown for the book opened in the viewer, so its page numbering applies. */
+    private class ImportPicker(val code: Int, val origin: BookOrigin?)
+    private class ImportPreview(val request: ImportPicker, val snapshot: RandomAccessFile) {
+        var job: Job? = null
+        var dialog: AlertDialog? = null
+    }
+
+    private var origin = BookOrigin(-1L, null, null, PageNumbering())
+    private var bookId: Long = -1L
+    private var pendingPicker: ImportPicker? = null
+    private var activePreview: ImportPreview? = null
+
     private val pageNumbering: PageNumbering
-        get() = orionApplication.viewActivity?.controller?.pageNumbering ?: PageNumbering()
+        get() = origin.numbering
 
     @SuppressLint("MissingSuperCall")
     public override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,13 +81,17 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         )
 
         onNewIntent(intent)
+        val pickerCode = savedInstanceState?.getInt(PENDING_PICKER, -1) ?: -1
+        if (pickerCode == IMPORT_CURRRENT || pickerCode == IMPORT_ALL) {
+            pendingPicker = ImportPicker(pickerCode, origin.takeIf { savedInstanceState?.getBoolean(PICKER_IS_CURRENT) == true })
+        }
 
         val view = findViewById<ListView>(R.id.bookmarks)
         view.onItemClickListener = AdapterView.OnItemClickListener { parent, _, position, _ ->
             val bookmark = parent.getItemAtPosition(position) as Bookmark
             val result = Intent()
             result.putExtra(OPEN_PAGE, bookmark.page)
-            result.putExtra(BOOK_ID, bookId)
+            result.putExtra(BOOK_ID, origin.resultBookId)
             log("bookmark id = " + bookmark.id + " page = " + bookmark.page)
             setResult(Activity.RESULT_OK, result)
             finish()
@@ -81,7 +105,34 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        bookId = intent.getLongExtra(BOOK_ID, -1)
+        setIntent(intent)
+        closePreview()
+        origin = BookOrigin(
+            intent.getLongExtra(BOOK_ID, -1L),
+            intent.getStringExtra(BOOK_NAME)?.let { BookNameAndSize(it, intent.getLongExtra(BOOK_SIZE, 0L)) },
+            intent.getStringExtra(OPENED_FILE),
+            PageNumbering(intent.getIntExtra(PAGE_OFFSET, 0), intent.getIntExtra(PAGES_PER_SHEET, 1)),
+        )
+        refreshOrigin(origin)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingPicker?.let {
+            outState.putInt(PENDING_PICKER, it.code)
+            outState.putBoolean(PICKER_IS_CURRENT, it.origin === origin)
+        }
+    }
+
+    override fun onDestroy() {
+        closePreview()
+        super.onDestroy()
+    }
+
+    private fun refreshOrigin(expected: BookOrigin) {
+        if (origin !== expected) return
+        bookId = expected.book?.let { orionApplication.getBookmarkAccessor().selectBookId(it.name, it.size) }
+            ?: expected.resultBookId
         updateView(bookId)
     }
 
@@ -166,14 +217,12 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             }
 
             R.id.import_current_bookmarks_menu_item -> {
-                val intent = Intent(this, OrionFileSelectorActivity::class.java)
-                startActivityForResult(intent, IMPORT_CURRRENT)
+                launchImportPicker(IMPORT_CURRRENT)
                 return true
             }
 
             R.id.import_all_bookmarks_menu_item -> {
-                intent = Intent(this, OrionFileSelectorActivity::class.java)
-                startActivityForResult(intent, IMPORT_ALL)
+                launchImportPicker(IMPORT_ALL)
                 return true
             }
         }
@@ -181,94 +230,160 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    private fun launchImportPicker(code: Int) {
+        if (pendingPicker != null) return
+        if (code == IMPORT_CURRRENT && origin.book == null) {
+            showWarning("There is no opened book to import into")
+            return
+        }
+        closePreview()
+        pendingPicker = ImportPicker(code, origin)
+        try {
+            startActivityForResult(Intent(this, OrionFileSelectorActivity::class.java), code)
+        } catch (e: RuntimeException) {
+            pendingPicker = null
+            throw e
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode == Activity.RESULT_OK) {
-            val fileUri = data?.getStringExtra(OrionFileSelectorActivity.RESULT_FILE_URI)
-                ?.takeIf { it.isNotEmpty() }?.toUri()
-            if (fileUri == null) {
-                showWarning("File name is empty")
-                return
-            } else {
-                log("To import $fileUri")
-                val books = listBooks(fileUri) ?: return
+        val request = pendingPicker ?: return
+        if (request.code != requestCode) return
+        pendingPicker = null
+        if (request.origin !== origin || resultCode != Activity.RESULT_OK) return
+        val uri = data?.getStringExtra(OrionFileSelectorActivity.RESULT_FILE_URI)
+            ?.takeIf { it.isNotEmpty() }?.toUri()
+        if (uri == null) {
+            showWarning("File name is empty")
+            return
+        }
+        preparePreview(request, uri)
+    }
 
+    private fun ownsPreview(preview: ImportPreview): Boolean =
+        activePreview === preview && preview.request.origin === origin && !isFinishing
+
+    private fun closePreview() {
+        val previous = activePreview ?: return
+        activePreview = null
+        previous.job?.cancel()
+        previous.dialog?.dismiss()
+        runCatching { previous.snapshot.close() }
+    }
+
+    // Use a seekable app-private snapshot with no directory entry once bytes are written.
+    private fun openPrivateSnapshot(): RandomAccessFile {
+        val temporary = File.createTempFile(".orion-bookmark-import-", ".xml", cacheDir)
+        var unclaimed: RandomAccessFile? = null
+        try {
+            val opened = RandomAccessFile(temporary, "rw")
+            unclaimed = opened
+            if (!temporary.delete()) throw IOException("Couldn't isolate bookmark preview")
+            unclaimed = null
+            return opened
+        } finally {
+            runCatching { unclaimed?.close() }
+            if (temporary.exists()) runCatching { temporary.delete() }
+        }
+    }
+
+    private fun preparePreview(request: ImportPicker, uri: Uri) {
+        closePreview()
+        val snapshot = try {
+            openPrivateSnapshot()
+        } catch (e: Exception) {
+            showAndLogError(this, "Couldn't open file", e)
+            return
+        }
+        val preview = ImportPreview(request, snapshot)
+        activePreview = preview
+        preview.job = lifecycleScope.launch {
+            var shown = false
+            try {
+                val books = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) throw IOException("Bookmark input made no progress")
+                            snapshot.write(buffer, 0, count)
+                        }
+                    } ?: throw FileNotFoundException("No content for selected bookmark file")
+                    listBooks(snapshot)
+                }
+                if (!ownsPreview(preview)) return@launch
                 if (books.isEmpty()) {
                     showWarning("There is no any bookmarks")
-                    return
+                    return@launch
                 }
-
-                val importCurrent = requestCode == IMPORT_CURRRENT
-
                 books.sort()
-
-                val group = layoutInflater.inflate(R.layout.bookmark_book_list, null)
-                val tree = group.findViewById<View>(R.id.book_list) as ListView
-
-                val builder = createThemedAlertBuilder()
-                builder.setTitle("Select source book").setCancelable(true).setView(group)
-                builder.setPositiveButton("Import") { dialog, which ->
-                    dialog.dismiss()
-                    val currentBookParameters = orionApplication.currentBookParameters
-                    if (importCurrent && currentBookParameters == null) {
-                        showWarning("There is no opened book to import into")
-                        return@setPositiveButton
-                    }
-                    val toBook = currentBookParameters?.let {
-                        BookNameAndSize(it.simpleFileName, it.fileSize)
-                    }
-                    doImport(fileUri, getCheckedItems(tree), if (importCurrent) toBook else null)
+                showImportPreview(preview, books)
+                shown = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (ownsPreview(preview)) showAndLogError(this@OrionBookmarkActivity, "Couldn't parse book parameters", e)
+            } finally {
+                if (!shown) {
+                    if (activePreview === preview) activePreview = null
+                    runCatching { snapshot.close() }
                 }
-                builder.setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
-
-
-                val dialog = builder.create()
-
-
-                tree.choiceMode = if (!importCurrent) ListView.CHOICE_MODE_MULTIPLE else ListView.CHOICE_MODE_SINGLE
-                tree.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = tree.checkedItemPositions.size() != 0 }
-
-                tree.adapter = object : ArrayAdapter<BookNameAndSize>(this, if (importCurrent) R.layout.select_book_item else R.layout.select_book_item_multi, R.id.title, books) {
-
-                    private var positiveDisabled: Boolean = false
-
-                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                        val convertView = super.getView(position, convertView, parent)
-
-                        val book = getItem(position)
-                        var view = convertView.findViewById<View>(R.id.page) as TextView
-                        view.text = book!!.beautifySize()
-
-                        view = convertView.findViewById<View>(R.id.title) as TextView
-                        view.text = book.name
-
-                        if (!positiveDisabled) {
-                            //android bug
-                            positiveDisabled = true
-                            if (importCurrent) {
-                                dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = false
-                            }
-                        }
-
-                        return convertView
-                    }
-                }
-                tree.itemsCanFocus = false
-
-                if (!importCurrent) {
-                    for (i in 0 until tree.adapter.count) {
-                        tree.setItemChecked(i, true)
-                    }
-                }
-
-                dialog.show()
-
             }
         }
     }
 
+    private fun showImportPreview(preview: ImportPreview, books: List<BookNameAndSize>) {
+        val importCurrent = preview.request.code == IMPORT_CURRRENT
+        val group = layoutInflater.inflate(R.layout.bookmark_book_list, null)
+        val tree = group.findViewById<View>(R.id.book_list) as ListView
+        val builder = createThemedAlertBuilder()
+            .setTitle("Select source book").setCancelable(true).setView(group)
+        builder.setPositiveButton("Import") { _, _ ->
+            val expected = preview.request.origin
+            if (!ownsPreview(preview) || expected == null) return@setPositiveButton
+            val selected = getCheckedItems(tree)
+            if (selected.isNotEmpty()) {
+                val targetBook = if (importCurrent) expected.book ?: return@setPositiveButton else null
+                doImport(preview.snapshot, selected, targetBook, expected)
+            }
+        }
+        builder.setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
+        val dialog = builder.create()
+        preview.dialog = dialog
+        dialog.setOnDismissListener {
+            if (activePreview === preview) activePreview = null
+            runCatching { preview.snapshot.close() }
+        }
+
+        tree.choiceMode = if (!importCurrent) ListView.CHOICE_MODE_MULTIPLE else ListView.CHOICE_MODE_SINGLE
+        tree.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ ->
+            dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = getCheckedItems(tree).isNotEmpty()
+        }
+        tree.adapter = object : ArrayAdapter<BookNameAndSize>(
+            this, if (importCurrent) R.layout.select_book_item else R.layout.select_book_item_multi, R.id.title, books,
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent)
+                val book = getItem(position) ?: return view
+                (view.findViewById<View>(R.id.page) as TextView).text = book.beautifySize()
+                (view.findViewById<View>(R.id.title) as TextView).text = book.name
+                return view
+            }
+        }
+        tree.itemsCanFocus = false
+        if (!importCurrent) {
+            for (i in 0 until tree.adapter.count) tree.setItemChecked(i, true)
+        }
+
+        dialog.show()
+        dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = getCheckedItems(tree).isNotEmpty()
+    }
+
     private fun exportBookmarks(bookId: Long, suffix: String) {
-        val target = bookmarksExportFile(orionApplication.currentBookParameters?.openingFileName, suffix)
+        val target = bookmarksExportFile(origin.path, suffix)
         log("Bookmarks output file: $target")
 
         val exporter = BookmarkExporter(orionApplication.getBookmarkAccessor(), target.absolutePath)
@@ -286,82 +401,53 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         }
     }
 
-    private fun doImport(fileUri: Uri, books: Set<BookNameAndSize>, toBook: BookNameAndSize?) {
-        log("Import bookmarks " + books.size)
-
-        val input = openImportStream(fileUri) ?: return
+    private fun doImport(snapshot: RandomAccessFile, books: Set<BookNameAndSize>, toBook: BookNameAndSize?, expected: BookOrigin) {
+        if (origin !== expected) return
         val importer = BookmarkImporter(orionApplication.getBookmarkAccessor(), books, toBook)
         try {
-            importer.doImport(input)
-            val currentBookParameters = orionApplication.currentBookParameters
-            val bookId = currentBookParameters?.let {
-                orionApplication.getBookmarkAccessor().selectBookId(it.simpleFileName, it.fileSize)
-            } ?: -1L
-            updateView(bookId)
+            snapshot.seek(0)
+            importer.doImport(snapshotInput(snapshot))
+            refreshOrigin(expected)
             showFastMessage("Imported successfully")
         } catch (e: OrionException) {
             showAlert("Error", e.message!!)
-        }
-
-    }
-
-    private fun openImportStream(fileUri: Uri): InputStream? {
-        return try {
-            contentResolver.openInputStream(fileUri)
-                ?: throw FileNotFoundException("No content for $fileUri")
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             showAndLogError(this, "Couldn't open file", e)
-            null
         }
     }
 
-    private fun listBooks(fileUri: Uri): MutableList<BookNameAndSize>? {
+    private fun snapshotInput(snapshot: RandomAccessFile): InputStream = object : InputStream() {
+        override fun read(): Int = snapshot.read()
+        override fun read(buffer: ByteArray, offset: Int, count: Int): Int = snapshot.read(buffer, offset, count)
+        // The preview session owns the descriptor across both passes.
+        override fun close() = Unit
+    }
+
+    private suspend fun listBooks(snapshot: RandomAccessFile): MutableList<BookNameAndSize> {
         val bookNames = ArrayList<BookNameAndSize>()
-        var reader: InputStreamReader? = null
-        try {
-            reader = InputStreamReader(openImportStream(fileUri) ?: return null)
-            val factory = XmlPullParserFactory.newInstance()
-
-            val xpp = factory.newPullParser()
+        snapshot.seek(0)
+        InputStreamReader(snapshotInput(snapshot)).use { reader ->
+            val xpp = XmlPullParserFactory.newInstance().newPullParser()
             xpp.setInput(reader)
-
             var eventType = xpp.eventType
             var wasBookmarks = false
-
             while (eventType != XmlPullParser.END_DOCUMENT) {
+                currentCoroutineContext().ensureActive()
                 if (eventType == XmlPullParser.START_TAG) {
-                    val tagName = xpp.name
-                    if ("bookmarks" == tagName) {
-                        wasBookmarks = true
-                    } else if (wasBookmarks) {
-                        if ("book" == tagName) {
+                    when (xpp.name) {
+                        "bookmarks" -> wasBookmarks = true
+                        "book" -> if (wasBookmarks) {
                             val name = xpp.getAttributeValue(NAMESPACE, "fileName")
+                                ?: throw IOException("Missing bookmark book name")
                             val size = java.lang.Long.valueOf(xpp.getAttributeValue(NAMESPACE, "fileSize"))
-                            val book = BookNameAndSize(name, size)
-                            bookNames.add(book)
+                            bookNames.add(BookNameAndSize(name, size))
                         }
                     }
                 }
                 eventType = xpp.next()
             }
-            return bookNames
-        } catch (e: FileNotFoundException) {
-            showAndLogError(this, "Couldn't open file", e)
-        } catch (e: XmlPullParserException) {
-            showAndLogError(this, "Couldn't parse book parameters", e)
-        } catch (e: IOException) {
-            showAndLogError(this, "Couldn't parse book parameters", e)
-        } finally {
-            if (reader != null) {
-                try {
-                    reader.close()
-                } catch (e: IOException) {
-                    log(e)
-                }
-
-            }
         }
-        return null
+        return bookNames
     }
 
     private fun getCheckedItems(view: ListView): Set<BookNameAndSize> {
@@ -382,6 +468,12 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         const val OPENED_FILE = "opened_file"
 
         const val BOOK_ID = "book_id"
+        const val BOOK_NAME = "bookmark_book_name"
+        const val BOOK_SIZE = "bookmark_book_size"
+        const val PAGE_OFFSET = "bookmark_page_offset"
+        const val PAGES_PER_SHEET = "bookmark_pages_per_sheet"
+        private const val PENDING_PICKER = "bookmark_pending_picker"
+        private const val PICKER_IS_CURRENT = "bookmark_picker_is_current"
 
         const val NAMESPACE = ""
 

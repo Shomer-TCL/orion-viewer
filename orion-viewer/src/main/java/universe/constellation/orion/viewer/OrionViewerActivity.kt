@@ -1188,6 +1188,11 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         bookmarkRequest = BookmarkRequest(openGeneration, uri, owner.document.filePath, info.fileSize, id, owner)
         val picker = Intent(applicationContext, OrionBookmarkActivity::class.java)
             .putExtra(OrionBookmarkActivity.BOOK_ID, id)
+            .putExtra(OrionBookmarkActivity.BOOK_NAME, info.simpleFileName)
+            .putExtra(OrionBookmarkActivity.BOOK_SIZE, info.fileSize)
+            .putExtra(OrionBookmarkActivity.OPENED_FILE, info.openingFileName)
+            .putExtra(OrionBookmarkActivity.PAGE_OFFSET, owner.pageNumbering.offset)
+            .putExtra(OrionBookmarkActivity.PAGES_PER_SHEET, owner.pageNumbering.pagesPerSheet)
         try {
             startActivityForResult(picker, OPEN_BOOKMARK_ACTIVITY_RESULT)
         } catch (e: RuntimeException) {
