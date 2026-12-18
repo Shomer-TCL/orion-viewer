@@ -305,12 +305,17 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         }
     }
 
+    private fun showBookmarkOperationError(message: String, error: Exception) {
+        Toast.makeText(this, "$message: ${error.message}", Toast.LENGTH_LONG).show()
+        log(error.safeDocumentDiagnostic())
+    }
+
     private fun preparePreview(request: ImportPicker, uri: Uri) {
         closePreview()
         val snapshot = try {
             openPrivateSnapshot()
         } catch (e: Exception) {
-            showAndLogError(this, "Couldn't open file", e)
+            showBookmarkOperationError("Couldn't open file", e)
             return
         }
         val preview = ImportPreview(request, snapshot)
@@ -342,7 +347,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (ownsPreview(preview)) showAndLogError(this@OrionBookmarkActivity, "Couldn't parse book parameters", e)
+                if (ownsPreview(preview)) showBookmarkOperationError("Couldn't parse book parameters", e)
             } finally {
                 if (!shown) {
                     if (activePreview === preview) activePreview = null
@@ -401,13 +406,13 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
     private fun exportBookmarks(bookId: Long, suffix: String) {
         val target = bookmarksExportFile(origin.path, suffix)
-        log("Bookmarks output file: $target")
+        log("Exporting bookmarks")
 
         val exporter = BookmarkExporter(orionApplication.getBookmarkAccessor(), target.absolutePath)
         val exported = try {
             exporter.export(bookId)
         } catch (e: IOException) {
-            showAndLogError(this, e)
+            showBookmarkOperationError("Error", e)
             return
         }
 
@@ -429,7 +434,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         } catch (e: OrionException) {
             showAlert("Error", e.message!!)
         } catch (e: IOException) {
-            showAndLogError(this, "Couldn't open file", e)
+            showBookmarkOperationError("Couldn't open file", e)
         }
     }
 

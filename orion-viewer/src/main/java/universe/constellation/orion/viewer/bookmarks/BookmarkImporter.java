@@ -110,7 +110,7 @@ public class BookmarkImporter {
                 try {
                     reader.close();
                 } catch (IOException e) {
-                    log(e);
+                    log("Closing bookmark import reader failed: " + e.getClass().getName());
                 }
             }
         }
@@ -118,7 +118,7 @@ public class BookmarkImporter {
 
     //now we stay on book start tag
     private int doBookImport(XmlPullParser xpp, BookNameAndSize book) throws OrionException {
-        log("Importing bookmarks for " + book);
+        log("Importing bookmarks for selected book");
         try {
             String bookName = book.getName();
             long bookSize = book.getSize();

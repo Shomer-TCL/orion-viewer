@@ -68,32 +68,30 @@ class OutlineAdapter(
     val initialPosition: Int
 
     init {
-        for (i in items.indices) {
-            var j = i + 1
-            while (j < items.size && items[j].level > items[i].level) j++
-            subtreeEnd[i] = j
-            hasChildren[i] = j > i + 1
-        }
-
         currentIndex = items.indexOfLast { it.page in 0..currentPage }
-        if (currentIndex != -1) {
-            expanded[currentIndex] = true
-            var parent = parentOf(currentIndex)
-            while (parent != -1) {
-                expanded[parent] = true
-                parent = parentOf(parent)
+        val openNodes = IntArray(items.size)
+        var openCount = 0
+        for (i in items.indices) {
+            // A node ends at the first following node of equal or smaller depth.
+            while (openCount > 0 && items[openNodes[openCount - 1]].level >= items[i].level) {
+                val ended = openNodes[--openCount]
+                subtreeEnd[ended] = i
+                hasChildren[ended] = i > ended + 1
             }
+            if (i == currentIndex) {
+                expanded[i] = true
+                for (j in 0 until openCount) expanded[openNodes[j]] = true
+            }
+            openNodes[openCount++] = i
+        }
+        while (openCount > 0) {
+            val ended = openNodes[--openCount]
+            subtreeEnd[ended] = items.size
+            hasChildren[ended] = items.size > ended + 1
         }
         rebuildVisible()
         initialPosition = visible.indexOf(currentIndex)
         setHasStableIds(true)
-    }
-
-    private fun parentOf(index: Int): Int {
-        for (i in index - 1 downTo 0) {
-            if (items[i].level < items[index].level) return i
-        }
-        return -1
     }
 
     private fun rebuildVisible() {
