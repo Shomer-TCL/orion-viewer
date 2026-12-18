@@ -5,7 +5,6 @@ import androidx.core.view.ScaleGestureDetectorCompat
 import android.graphics.PointF
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
-import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.OrionViewerActivity
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.util.MoveUtil
@@ -34,7 +33,7 @@ class NewTouchProcessorWithScale(view: OrionDrawScene, activity: OrionViewerActi
     private val endFocus = PointF()
     private var curScale = 1.0F
 
-    private var startController: Controller? = null
+    private var scaleOwner: TouchOwner? = null
 
     /*
      * From a pinch till the last finger is up. The fingers are rarely lifted together: the pinch
@@ -44,7 +43,29 @@ class NewTouchProcessorWithScale(view: OrionDrawScene, activity: OrionViewerActi
      */
     private var afterPinch = false
 
+    override fun invalidateTouchOwnership() = abandonTouch(clearFrozenFrame = true)
+
+    private fun abandonTouch(clearFrozenFrame: Boolean) {
+        // A detector may synchronously call onScaleEnd from CANCEL.
+        scaleOwner = null
+        afterPinch = false
+        super.invalidateTouchOwnership()
+        sendCancel { scaleDetector.onTouchEvent(it) }
+        view.disableScalingMode()
+        if (clearFrozenFrame) view.unfreeze()
+        view.invalidate()
+    }
+
     override fun onTouch(e: MotionEvent): Boolean {
+        // A dropped last-finger event must not absorb an otherwise valid new press.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && afterPinch) {
+            abandonTouch(clearFrozenFrame = false)
+        }
+        if (!admitTouch(e)) return true
+        if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            abandonTouch(clearFrozenFrame = false)
+            return true
+        }
         scaleDetector.onTouchEvent(e)
         if (scaleDetector.isInProgress) {
             return true
@@ -56,12 +77,12 @@ class NewTouchProcessorWithScale(view: OrionDrawScene, activity: OrionViewerActi
                 //the gesture detectors saw this touch begin: they see it end as cancelled, no tap or fling
                 val cancel = MotionEvent.obtain(e)
                 cancel.action = MotionEvent.ACTION_CANCEL
-                super.onTouch(cancel)
+                dispatchTouch(cancel)
                 cancel.recycle()
             }
             return true
         }
-        return super.onTouch(e)
+        return dispatchTouch(e)
     }
 
     override fun onChangingState() {
@@ -75,11 +96,12 @@ class NewTouchProcessorWithScale(view: OrionDrawScene, activity: OrionViewerActi
     }
 
     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+        val owner = activeTouch()?.takeIf { it.controller != null && it.layout != null } ?: return false
         log("OnScaleBegin")
         curScale = detector.scaleFactor
         startFocus.set(detector.focusX, detector.focusY)
         nextState = State.SCALE
-        startController = activity.controller
+        scaleOwner = owner
         afterPinch = true
         return true
     }
@@ -90,18 +112,22 @@ class NewTouchProcessorWithScale(view: OrionDrawScene, activity: OrionViewerActi
     }
 
     override fun onScaleEnd(detector: ScaleGestureDetector) {
+        val owner = scaleOwner ?: return
+        scaleOwner = null
         log("OnScaleEnd")
         resetNextState()
         val newX = MoveUtil.calcOffset(startFocus.x, endFocus.x, curScale, enableTouchMoveOnPinchZoom)
         val newY = MoveUtil.calcOffset(startFocus.y, endFocus.y, curScale, enableTouchMoveOnPinchZoom)
-        if (activity.controller === startController) {
+        if (activeTouch() === owner) {
             view.freezeFrame()
-            activity.controller?.translateAndZoom(curScale, endFocus, newX, newY)
+            owner.controller?.translateAndZoom(curScale, endFocus, newX, newY)
         }
         view.disableScalingMode()
     }
 
     override fun onScale(detector: ScaleGestureDetector): Boolean {
+        val owner = scaleOwner ?: return false
+        if (activeTouch() !== owner) return false
         log("onScale")
         curScale *= detector.scaleFactor
         endFocus.set(detector.focusX, detector.focusY)

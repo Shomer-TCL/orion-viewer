@@ -549,6 +549,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     public override fun onPause() {
         log("Orion: onPause")
+        newTouchProcessor?.invalidateTouchOwnership()
         viewerPress = null
         pendingBookOption = null
         _isResumed = false
@@ -1447,6 +1448,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun destroyController() {
+        newTouchProcessor?.invalidateTouchOwnership()
         if (selectionAutomataDelegate.isInitialized()) selectionAutomata.closeSelection()
         viewerPress = null
         closeBookOption()
