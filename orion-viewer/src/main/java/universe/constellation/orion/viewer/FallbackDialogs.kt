@@ -364,23 +364,31 @@ private fun saveContentInTmpFile(
         )
         return
     }
-    var published: File? = null
+    var published: Pair<File, java.io.Closeable>? = null
     myActivity.saveFileByUri(
         intent, uri, stage.toUri(),
         afterCopy = { published = myActivity.publishContentCopy(stage, fileInfo, extension) },
         shouldDeliver = { myActivity.ownsOpenRequest(intent) },
-        onFinished = { runCatching { stage.delete() } },
+        onFinished = {
+            try {
+                published?.second?.close()
+            } finally {
+                runCatching { stage.delete() }
+            }
+        },
     ) {
-        val toFile = published ?: return@saveFileByUri
+        val (toFile, reservation) = published ?: return@saveFileByUri
         dialog.dismiss()
-        myActivity.onNewIntentInternal(
+        myActivity.openReservedCopy(
             Intent(Intent.ACTION_VIEW).apply {
                 setClass(myActivity.applicationContext, OrionViewerActivity::class.java)
                 data = Uri.fromFile(toFile)
                 addCategory(Intent.CATEGORY_DEFAULT)
                 putExtra(OrionViewerActivity.USER_INTENT, false)
-            }
+            },
+            reservation,
         )
+        published = null
     }
 }
 

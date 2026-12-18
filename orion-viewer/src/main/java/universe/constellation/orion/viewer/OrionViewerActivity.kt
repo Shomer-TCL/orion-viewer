@@ -181,6 +181,17 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         onNewIntent(intent)
     }
 
+    // Keep the published path pinned while the asynchronous resolver takes its own native lease.
+    internal fun openReservedCopy(request: Intent, reservation: java.io.Closeable) {
+        onNewIntentInternal(request)
+        val resolution = intentResolution
+        if (activeOpenRequest === request && resolution != null) {
+            resolution.invokeOnCompletion { reservation.close() }
+        } else {
+            reservation.close()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         processIntentAndCheckPermission(intent, intent.getBooleanExtra(USER_INTENT, true))

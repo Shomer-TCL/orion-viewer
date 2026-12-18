@@ -117,7 +117,7 @@ internal fun Context.createContentCopyStage(): File = File.createTempFile("orion
 
 /** Publish fully closed input, rather than truncating the cache path during provider I/O. */
 @Synchronized
-internal fun Context.publishContentCopy(stage: File, fileInfo: FileInfo?, extension: String): File {
+internal fun Context.publishContentCopy(stage: File, fileInfo: FileInfo?, extension: String): Pair<File, java.io.Closeable> {
     val stable = fileInfo?.canHaveStableCopy() == true
     val expectedLength = fileInfo?.size ?: 0L
     if (stable && expectedLength > 0 && stage.length() != expectedLength) {
@@ -129,7 +129,7 @@ internal fun Context.publishContentCopy(stage: File, fileInfo: FileInfo?, extens
         throw java.io.IOException("Couldn't publish the temporary copy")
     }
     onTmpCopyComplete(target, fileInfo)
-    return target
+    return target to checkNotNull(pinContentCopy(target))
 }
 
 /** Called on a worker thread once [copy] of [fileInfo] is complete: stamps it and trims the others. */
