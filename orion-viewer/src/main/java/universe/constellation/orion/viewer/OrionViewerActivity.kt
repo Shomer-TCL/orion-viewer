@@ -1,5 +1,6 @@
 package universe.constellation.orion.viewer
 
+import universe.constellation.orion.viewer.dpad.OkHold
 import universe.constellation.orion.viewer.dpad.boundAction
 import universe.constellation.orion.viewer.dpad.isMenuKey
 import universe.constellation.orion.viewer.dpad.isOk
@@ -155,6 +156,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
 
         val view = findViewById<OrionDrawScene>(R.id.view)
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            if (old !== new) viewerPress = null
+        }
 
         fullScene = FullScene(findViewById<View>(R.id.orion_full_scene) as ViewGroup, view, findViewById<View>(R.id.orion_status_bar) as ViewGroup, this)
         fullScene.setDrawOffPage(globalOptions.isDrawOffPage)
@@ -540,6 +544,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     public override fun onPause() {
         log("Orion: onPause")
+        viewerPress = null
         _isResumed = false
         super.onPause()
         controller?.let {
@@ -559,9 +564,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         initPageNavigationValues(controller, pageSeeker, pageNumberText)
         controller?.let { pageNumberText.text = it.pageNumbering.label(it.currentPageNumbers().first) }
 
+        val pageOwner = controller
         val goToTypedPage: () -> Unit = {
-            val controller = controller
-            if (pageNumberText.text.isNotEmpty() && controller != null) {
+            val controller = pageOwner
+            if (pageNumberText.text.isNotEmpty() && controller != null && this@OrionViewerActivity.controller === controller) {
                 try {
                     //the number is the one printed in the book, see the book page numbering options
                     val numbering = controller.pageNumbering
@@ -579,11 +585,25 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
         initOptionDialogPanel(apply = goToTypedPage)
         //Shomer copy: OK in the page box goes to the page (on release); digits are typed as usual
+        val pageKeys = OkHold()
+        pageKeys.bindTo(pageNumberText)
         pageNumberText.setOnKeyListener { _, keyCode, event ->
             if (isOk(keyCode)) {
-                if (event.action == KeyEvent.ACTION_UP) goToTypedPage()
-                true
+                pageKeys.onKey(event) {
+                    val text = pageNumberText.text.toString()
+                    OkHold.Target(
+                        stillOwns = {
+                            isShowing && pageNumberText.hasFocus() && pageNumberText.hasWindowFocus() &&
+                                pageOwner != null && this@OrionViewerActivity.controller === pageOwner &&
+                                pageNumberText.text.toString() == text
+                        },
+                        click = goToTypedPage,
+                        hold = null,
+                        release = {},
+                    )
+                }
             } else {
+                pageKeys.clear()
                 false
             }
         }
@@ -757,49 +777,95 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         globalOptions.saveRecentFiles()
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        log("onKeyUp key = " + keyCode + " " + event.isCanceled + " " + doKeyTrack(keyCode))
-        //Shomer copy: keypad handling, see dpad/FlipKeys.kt
-        if (isTyping(currentFocus)) return super.onKeyUp(keyCode, event)
-        if (isMainMenuVisible()) {
-            if (keyCode == KeyEvent.KEYCODE_BACK || isMenuKey(keyCode)) {
-                if (!event.isCanceled) mainMenu.hideMenu()
-                return true
-            }
-            return super.onKeyUp(keyCode, event)
-        }
-        if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (!event.isCanceled) showKeyMenu(this)
-            return true
-        }
-        if (event.isCanceled) {
-            log("Tracking = $keyCode")
-            return super.onKeyUp(keyCode, event)
-        }
+    private enum class KeySurface { BOOK, OVERLAY, MENU_SHORTCUT }
 
-        return processKey(keyCode, event, false) || super.onKeyUp(keyCode, event)
+    private class ViewerPress(
+        event: KeyEvent, val owner: Controller?, val focus: View?, val surface: KeySurface,
+        val shortBinding: Int, val longBinding: Int,
+    ) {
+        private val code = event.keyCode
+        private val device = event.deviceId
+        private val downTime = event.downTime
+        var longAttempted = false
+        var suppressShort = false
+
+        fun matches(event: KeyEvent): Boolean = !event.isCanceled &&
+            code == event.keyCode && device == event.deviceId && downTime == event.downTime
+    }
+
+    private var viewerPress: ViewerPress? = null
+
+    private fun keySurface(keyCode: Int): KeySurface? = when {
+        isTyping(currentFocus) -> null
+        isMainMenuVisible() -> if (keyCode == KeyEvent.KEYCODE_BACK || isMenuKey(keyCode)) KeySurface.OVERLAY else null
+        keyCode == KeyEvent.KEYCODE_MENU -> KeySurface.MENU_SHORTCUT
+        else -> KeySurface.BOOK
+    }
+
+    private fun liveViewerPress(press: ViewerPress, event: KeyEvent): Boolean {
+        val keys = orionApplication.keyBindingPrefs
+        return press.matches(event) && !isFinishing && press.owner === controller &&
+            press.focus === currentFocus && press.surface == keySurface(event.keyCode) &&
+            press.shortBinding == keys.getInt(getPrefKey(event.keyCode, false), -1) &&
+            press.longBinding == keys.getInt(getPrefKey(event.keyCode, true), -1)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) viewerPress = null
+        super.onWindowFocusChanged(hasFocus)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val press = viewerPress
+        viewerPress = null
+        if (press == null || !liveViewerPress(press, event)) {
+            val surface = keySurface(keyCode)
+            return if (surface == KeySurface.OVERLAY || surface == KeySurface.MENU_SHORTCUT) true
+                else super.onKeyUp(keyCode, event)
+        }
+        return when (press.surface) {
+            KeySurface.OVERLAY -> {
+                mainMenu.hideMenu()
+                true
+            }
+            KeySurface.MENU_SHORTCUT -> {
+                showKeyMenu(this)
+                true
+            }
+            KeySurface.BOOK ->
+                press.suppressShort || processKey(keyCode, event, false) || super.onKeyUp(keyCode, event)
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        log("onKeyDown = " + keyCode + " " + event.isCanceled + " " + doKeyTrack(keyCode))
-        //Shomer copy: a text field keeps its keys (numbers never run shortcuts while typing)
-        if (isTyping(currentFocus)) return super.onKeyDown(keyCode, event)
-        //the touch menu overlay: the D-pad moves between its buttons, Back / menu keys close it
-        if (isMainMenuVisible()) {
-            return if (keyCode == KeyEvent.KEYCODE_BACK || isMenuKey(keyCode)) true else super.onKeyDown(keyCode, event)
+        val surface = keySurface(keyCode)
+        if (surface == null) {
+            viewerPress = null
+            return super.onKeyDown(keyCode, event)
         }
-        if (keyCode == KeyEvent.KEYCODE_MENU) return true
-        //a held D-pad key bound to scrolling scrolls on, unless its hold has an action of its own
-        if (event.repeatCount > 0 && repeatsOnHold(keyCode)) {
-            doAction(boundAction(orionApplication.keyBindingPrefs, keyCode))
-            return true
+        val keys = orionApplication.keyBindingPrefs
+        val tracked = surface != KeySurface.BOOK || doKeyTrack(keyCode, keys)
+        if (event.isCanceled) {
+            viewerPress = null
+            return tracked || super.onKeyDown(keyCode, event)
         }
-        if (doKeyTrack(keyCode, orionApplication.keyBindingPrefs)) {
-            log("Tracking = $keyCode")
-            event.startTracking()
-            return true
+        if (event.repeatCount == 0) {
+            viewerPress = ViewerPress(
+                event, controller, currentFocus, surface,
+                keys.getInt(getPrefKey(keyCode, false), -1), keys.getInt(getPrefKey(keyCode, true), -1),
+            )
+            if (surface == KeySurface.BOOK && tracked) event.startTracking()
+        } else {
+            val press = viewerPress
+            if (press == null || !liveViewerPress(press, event)) {
+                viewerPress = null
+            } else if (surface == KeySurface.BOOK && repeatsOnHold(keyCode)) {
+                press.suppressShort = true
+                doAction(boundAction(keys, keyCode))
+                return true
+            }
         }
-        return super.onKeyDown(keyCode, event)
+        return tracked || super.onKeyDown(keyCode, event)
     }
 
     private fun isMainMenuVisible(): Boolean = isNewUI && mainMenu.isVisible
@@ -842,10 +908,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if (isTyping(currentFocus) || isMainMenuVisible()) return false
-        //held scrolling was handled in onKeyDown; keep its release from running the short press
-        if (repeatsOnHold(keyCode)) return true
-        return processKey(keyCode, event, true)
+        val press = viewerPress ?: return false
+        if (press.surface != KeySurface.BOOK || !liveViewerPress(press, event)) return false
+        if (press.longAttempted) return press.suppressShort
+        press.longAttempted = true
+        // Held scrolling repeats only for its own accepted press.
+        press.suppressShort = repeatsOnHold(keyCode) || processKey(keyCode, event, true)
+        return press.suppressShort
     }
 
     private fun changePage(operation: Int) {
@@ -1204,6 +1273,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun destroyController() {
+        viewerPress = null
         log("Controller: destroy")
         (supportFragmentManager.findFragmentByTag("search") as? SearchDialog)?.let {
             it.onControllerClosing()
@@ -1215,6 +1285,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     fun showMenu() {
+        viewerPress = null
         if (isNewUI) {
             mainMenu.showMenu()
         } else {
@@ -1223,6 +1294,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     fun hideMenu() {
+        viewerPress = null
         if (isNewUI) {
             mainMenu.hideMenu()
         }

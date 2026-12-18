@@ -78,9 +78,8 @@ class FlipSoftKeysTest {
     }
 
     // AFTER-ONLY
-    private fun key(a: Activity, action: Int, code: Int) {
-        val t = SystemClock.uptimeMillis()
-        a.window.callback.dispatchKeyEvent(KeyEvent(t, t, action, code, 0))
+    private fun key(a: Activity, action: Int, code: Int, downTime: Long) {
+        a.window.callback.dispatchKeyEvent(KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, 0))
     }
 
     @Test fun menuLabelWhereLeftKeyOpensMenu() {
@@ -91,9 +90,12 @@ class FlipSoftKeysTest {
 
     @Test fun rightSoftKeyGoesBack() {
         val a = open(OrionPreferenceActivityX::class.java)
-        key(a, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)
+        val downTime = SystemClock.uptimeMillis()
+        key(a, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, downTime)
+        assertFalse("orphan release does not go back", a.isFinishing)
+        key(a, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT, downTime)
         assertFalse("not on key down", a.isFinishing)
-        key(a, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT)
+        key(a, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, downTime)
         assertTrue("finished on key up", a.isFinishing)
     }
 
