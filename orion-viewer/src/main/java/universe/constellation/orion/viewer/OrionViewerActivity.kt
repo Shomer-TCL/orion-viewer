@@ -64,7 +64,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
-import kotlin.coroutines.resume
 
 enum class MyState {
     PROCESSING_INTENT,
@@ -239,6 +238,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         openGeneration++
         activeOpenRequest = intent
+        retirePasswordPrompt()
         if (bookmarkRequest?.page != null && bookmarkRequest?.generation != openGeneration) bookmarkRequest = null
         intentResolution?.cancel()
         val uri = intent.data
@@ -359,7 +359,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     @Throws(Exception::class)
     private fun openFile(file: File, requestIntent: Intent, cacheLease: java.io.Closeable?) {
         val generation = openGeneration
-        fun stillOwnsOpen() = generation == openGeneration && !isFinishing && !isDestroyed
+        fun stillOwnsOpen() = generation == openGeneration && ownsOpenRequest(requestIntent)
         orionApplication.idlingRes.busy()
 
         GlobalScope.launch(Dispatchers.Main) {
@@ -405,7 +405,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                     abandon()
                     return@launch
                 }
-                val passwordAccepted = askPassword(newDocument)
+                val passwordAccepted = askPassword(newDocument, readerExecutor, ::stillOwnsOpen)
                 if (!stillOwnsOpen()) {
                     abandon()
                     return@launch
@@ -782,6 +782,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     override fun onDestroy() {
         openGeneration++
         activeOpenRequest = null
+        retirePasswordPrompt()
         super.onDestroy()
         log("onDestroy")
         destroyController()
@@ -1387,44 +1388,92 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             }
     }
 
-    private suspend fun askPassword(controller: Document): Boolean {
-        if (controller.needPassword()) {
-            val view = layoutInflater.inflate(R.layout.password, null)
-            val builder = createThemedAlertBuilder()
+    private class PasswordPrompt(
+        val dialog: AlertDialog,
+        val input: TextInputEditText,
+        val completed: CompletableDeferred<Boolean>,
+    )
 
-            builder.setView(view)
-                .setNegativeButton(R.string.string_cancel) { dialog, _ -> dialog.cancel() }
-                .setPositiveButton(R.string.string_apply) { _, _ -> }
+    private var pendingPasswordPrompt: PasswordPrompt? = null
 
+    private fun dismissPasswordPrompt(prompt: PasswordPrompt) {
+        if (pendingPasswordPrompt !== prompt) return
+        pendingPasswordPrompt = null
+        prompt.dialog.setOnCancelListener(null)
+        prompt.dialog.setOnDismissListener(null)
+        prompt.dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener(null)
+        prompt.input.text?.clear()
+        prompt.dialog.dismiss()
+    }
 
-            val dialog = builder.create()
-            dialog.setCanceledOnTouchOutside(false)
+    private fun retirePasswordPrompt() {
+        val prompt = pendingPasswordPrompt ?: return
+        prompt.completed.complete(false)
+        dismissPasswordPrompt(prompt)
+    }
+
+    private suspend fun askPassword(
+        document: Document,
+        readerExecutor: CoroutineDispatcher,
+        ownsOpen: () -> Boolean,
+    ): Boolean = coroutineScope {
+        if (!ownsOpen()) return@coroutineScope false
+        val needsPassword = withContext(readerExecutor) { document.needPassword() }
+        if (!ownsOpen()) return@coroutineScope false
+        if (!needsPassword) return@coroutineScope true
+
+        val view = layoutInflater.inflate(R.layout.password, null)
+        val input = view.findViewById<TextInputEditText>(R.id.password)
+        input.isSaveEnabled = false
+        val dialog = createThemedAlertBuilder()
+            .setView(view)
+            .setNegativeButton(R.string.string_cancel) { buttonDialog, _ -> buttonDialog.cancel() }
+            .setPositiveButton(R.string.string_apply) { _, _ -> }
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        val prompt = PasswordPrompt(dialog, input, CompletableDeferred())
+        retirePasswordPrompt()
+        pendingPasswordPrompt = prompt
+
+        fun isLive() = pendingPasswordPrompt === prompt && prompt.completed.isActive && ownsOpen()
+        dialog.setOnCancelListener { if (isLive()) prompt.completed.complete(false) }
+        dialog.setOnDismissListener { if (isLive()) prompt.completed.complete(false) }
+        var attempt: Job? = null
+
+        try {
             dialog.show()
-
-            return suspendCancellableCoroutine { continuation ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    lifecycleScope.launch {
-                        val input = view.findViewById<TextInputEditText>(R.id.password)!!
-                        if (controller.authenticate(input.text.toString())) {
-                            dialog.dismiss()
-                            continuation.resume(true)
-                        } else {
-                            input.error = getString(R.string.string_wrong_password)
-                        }
+            val submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            submit.setOnClickListener {
+                if (!isLive() || !dialog.isShowing || attempt?.isActive == true) return@setOnClickListener
+                submit.isEnabled = false
+                val entered = input.text?.toString().orEmpty()
+                attempt = launch {
+                    val accepted = try {
+                        withContext(readerExecutor) { document.authenticate(entered) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Keep credential material and native exception details out of reports.
+                        if (isLive()) prompt.completed.completeExceptionally(
+                            IllegalStateException("Document authentication failed")
+                        )
+                        return@launch
+                    }
+                    if (!isLive()) return@launch
+                    if (accepted) {
+                        prompt.completed.complete(true)
+                    } else {
+                        input.error = getString(R.string.string_wrong_password)
+                        submit.isEnabled = true
                     }
                 }
-
-                dialog.setOnCancelListener {
-                    continuation.resume(false)
-                }
-
-                continuation.invokeOnCancellation {
-                    controller.destroy()
-                    dialog.cancel()
-                }
             }
-        } else {
-            return true
+            prompt.completed.await()
+        } finally {
+            attempt?.cancel()
+            prompt.completed.cancel()
+            dismissPasswordPrompt(prompt)
+            // coroutineScope waits for in-flight native work before the opener may destroy the document.
         }
     }
 
