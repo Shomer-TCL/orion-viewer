@@ -1,13 +1,16 @@
 package universe.constellation.orion.viewer.prefs
 
 import android.annotation.SuppressLint
+import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.os.Bundle
 import android.text.InputType
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceScreen
+import androidx.preference.SeekBarPreference
 import universe.constellation.orion.viewer.PageNumbering
 import universe.constellation.orion.viewer.OrionBaseActivity
 import universe.constellation.orion.viewer.R
@@ -53,17 +56,23 @@ class OrionBookPreferencesActivityX : OrionBaseActivity() {
 
 class OrionBookPreferencesFragment : DSLPreferenceFragment() {
 
+    private var globalPreferenceSource: SharedPreferences? = null
     private val onSharedPreferenceChangeListener: OnSharedPreferenceChangeListener =
         OnSharedPreferenceChangeListener { preference, key ->
+            if (preference == null || preference !== globalPreferenceSource || key == null) {
+                return@OnSharedPreferenceChangeListener
+            }
             val context = context ?: return@OnSharedPreferenceChangeListener
-            if (preference == null) return@OnSharedPreferenceChangeListener
-            if (BookPreferenceKeyX.key2Operation[key] != null) {
-                val dataStore = createDataStore(context)
-                //seek bars and the page layout store ints, lists strings
-                when (val value = preference.all[key]) {
-                    is Int -> dataStore.putInt(key, value)
-                    else -> dataStore.putString(key, value as String?)
-                }
+            if (key !in BookPreferenceKeyX.key2Operation) return@OnSharedPreferenceChangeListener
+            val value = preference.all[key]
+            // Only a value matching a displayed global option can be forwarded to the current book.
+            // A removed or wrongly typed setting is not a deliberate replacement for a book value.
+            when (findPreference<Preference>(key)) {
+                is SeekBarPreference, is IntListPreferenceWithIcons ->
+                    createDataStore(context).putInt(key, value as? Int ?: return@OnSharedPreferenceChangeListener)
+                is ListPreference ->
+                    createDataStore(context).putString(key, value as? String ?: return@OnSharedPreferenceChangeListener)
+                else -> Unit
             }
         }
 
@@ -83,18 +92,19 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
 
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
         super.onViewStateRestored(savedInstanceState)
-        val isGeneral = requireActivity() is OrionPreferenceActivityX
-        if (isGeneral) {
-            preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
+        val next = if (requireActivity() is OrionPreferenceActivityX) preferenceManager.sharedPreferences else null
+        if (globalPreferenceSource !== next) {
+            globalPreferenceSource?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
+            globalPreferenceSource = next
+            next?.registerOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
         }
     }
 
     override fun onDestroyView() {
+        val previous = globalPreferenceSource
+        globalPreferenceSource = null
+        previous?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
         super.onDestroyView()
-        val isGeneral = requireActivity() is OrionPreferenceActivityX
-        if (isGeneral) {
-            preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
-        }
     }
 
     companion object {
