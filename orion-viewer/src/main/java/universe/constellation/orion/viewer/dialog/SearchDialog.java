@@ -1,5 +1,6 @@
 package universe.constellation.orion.viewer.dialog;
 
+import static universe.constellation.orion.viewer.LoggerKt.isTraceEnabled;
 import static universe.constellation.orion.viewer.LoggerKt.log;
 import static universe.constellation.orion.viewer.UtilKt.toAbsoluteRect;
 
@@ -200,9 +201,10 @@ public class SearchDialog extends DialogFragment {
             private List<SubBatch> prepareResults(Controller.SearchHit result, boolean forward, LayoutPosition position, PageWalker walker, LayoutStrategy layoutStrategy) {
                 List<SubBatch> screens = new ArrayList<>();
                 RectF[] searchBoxes = result.getSearchBoxes();
+                final boolean trace = isTraceEnabled();
 
                 for (RectF searchBox : searchBoxes) {
-                    log("Scaling rect " + searchBox);
+                    if (trace) log("Scaling rect " + searchBox);
                     Util.scale(searchBox, position.getDocZoom());
                 }
 
@@ -210,11 +212,11 @@ public class SearchDialog extends DialogFragment {
                 do {
                     SubBatch sb = null;
                     RectF screenArea = toAbsoluteRect(position);
-                    log("Area " + screenArea);
+                    if (trace) log("Area " + screenArea);
                     for (RectF searchBox : searchBoxes) {
                         float square1 = searchBox.width() * searchBox.height();
                         if (temp.setIntersect(searchBox, screenArea)) {
-                            log("Rect " + searchBox);
+                            if (trace) log("Rect " + searchBox);
                             float square2 = temp.width() * temp.height();
                             if (square2 >= square1 / 9) { /*33%*/
                                 if (sb == null) {
@@ -409,7 +411,7 @@ public class SearchDialog extends DialogFragment {
         @Override
         public void drawOnCanvas(@NonNull Canvas canvas, @NonNull ColorStuff stuff, DrawContext drawContext) {
             if (batch != null) {
-                System.out.println("Draw search results");
+                if (isTraceEnabled()) log("Draw search results");
                 Paint paint = stuff.getBorderPaint();
                 List<RectF> rects = batch.rects;
                 int index = 0;
