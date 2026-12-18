@@ -25,6 +25,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
     }
 
     private var state = STATE.CANCELED
+    private var selectionOwner: Controller? = null
 
     private val selectionView: SelectionViewNew = dialog.findViewById(R.id.text_selector)
 
@@ -39,6 +40,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
     private var activeHandler: Handler? = null
 
     private var actions: SelectedTextActions? = null
+    private var actionsIdentity: Any? = null
 
     private var lastX: Float = 0f
     private var lastY: Float = 0f
@@ -60,6 +62,11 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
     }
 
     private fun processTouch(event: MotionEvent): Boolean {
+        val controller = currentSelectionOwner()
+        if (controller == null || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            closeSelection()
+            return true
+        }
         val action = event.action
         debug("action: $action oldState: $state")
 
@@ -95,7 +102,7 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
                     } else {
                         state = STATE.MOVING_HANDLER
                         isSingleWord = false
-                        actions?.dismissOnlyDialog()
+                        clearActions()
                     }
                 } else {
                     //cancel
@@ -123,19 +130,12 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
             debug("new state: $action oldState: $state")
             when (state) {
                 STATE.CANCELED -> {
-                    actions?.dismissOnlyDialog()
-                    actions = null
-                    dialog.dismiss()
+                    closeSelection()
                 }
 
                 STATE.ACTIVE_SELECTION -> {
-                    //the book may be gone under the selection dialog: closed or replaced by a new intent
-                    val controller = activity.controller
-                    if (controller == null) {
-                        state = STATE.CANCELED
-                        actions?.dismissOnlyDialog()
-                        actions = null
-                        dialog.dismiss()
+                    if (selectionView.startHandler == null || selectionView.endHandler == null) {
+                        closeSelection()
                         return result
                     }
                     val text = getSelectedText()
@@ -195,21 +195,24 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
     }
 
     private fun getSelectedText(): TextAndSelection? {
+        val owner = currentSelectionOwner() ?: return null
         return getTextByHandlers(
-            selectionView.startHandler!!,
-            selectionView.endHandler!!,
+            owner.pageLayoutManager,
+            selectionView.startHandler ?: return null,
+            selectionView.endHandler ?: return null,
             isRect = isRectSelection,
             isSingleWord = isSingleWord
         )
     }
 
     fun initSelectionByPosition(pos: ClickInfo, translate: Boolean) {
+        val controller = activity.controller?.takeIf { it.rootJob.isActive } ?: return
         resetState(true, translate)
+        selectionOwner = controller
         isRectSelection = false
 
         setStartHandlers(pos.x.toFloat(), pos.y.toFloat())
 
-        val controller = activity.controller ?: return
         val selectedText = getSelectedText()
 
         selectedText?.rect?.let {
@@ -253,19 +256,26 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
         translate: Boolean,
         controller: Controller
     ) {
+        if (currentSelectionOwner() !== controller) return
         if (translate && text.isNotBlank()) {
-            dialog.dismiss()
+            closeSelection()
             Action.DICTIONARY.doAction(controller, activity, text)
         } else {
-            val selectedTextActions = SelectedTextActions(activity, dialog)
+            val identity = Any()
+            actionsIdentity = identity
+            val selectedTextActions = SelectedTextActions(activity, dialog, controller) {
+                actionsIdentity === identity && currentSelectionOwner() === controller
+            }
             actions = selectedTextActions
             val occupiedArea = getScreenSelectionRect(selectionView.startHandler!!, selectionView.endHandler!!)
             occupiedArea.inset(0f, -triangleSide)
             if (!dialog.isShowing) {
                 //TODO: refactor
                 dialog.setOnShowListener { dialog2: DialogInterface? ->
-                    selectedTextActions.show(text, occupiedArea)
-                    dialog.setOnShowListener(null)
+                    if (actionsIdentity === identity && currentSelectionOwner() === controller) {
+                        dialog.setOnShowListener(null)
+                        selectedTextActions.show(text, occupiedArea)
+                    }
                 }
                 startTextSelection(true, translate = false, quite = true)
                 state = STATE.ACTIVE_SELECTION
@@ -277,9 +287,14 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
 
     @JvmOverloads
     fun startTextSelection(isSingleWord: Boolean, translate: Boolean, quite: Boolean = false) {
+        val owner = if (quite) currentSelectionOwner() else activity.controller?.takeIf { it.rootJob.isActive }
+        if (owner == null) return
         selectionView.setColorFilter(activity.fullScene.colorStuff.mainPagePaint.colorFilter)
         if (!quite) {
+            resetState(isSingleWord, translate)
+            selectionOwner = owner
             selectionView.reset()
+            isRectSelection = !isSingleWord
         }
         initDialogSize()
         dialog.show()
@@ -287,8 +302,6 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
             val msg =
                 activity.resources.getString(if (isSingleWord) R.string.msg_select_word else R.string.msg_select_text)
             activity.showFastMessage(msg)
-            resetState(isSingleWord, translate)
-            isRectSelection = !isSingleWord
         }
     }
 
@@ -297,9 +310,28 @@ class SelectionAutomata(val activity: OrionViewerActivity) :
         this.isSingleWord = isSingleWord
         this.translate = translate
         this.isRectSelection = true
-        actions?.dismissOnlyDialog()
-        actions = null
+        clearActions()
         activeHandler = null
+    }
+
+    private fun currentSelectionOwner(): Controller? = selectionOwner?.takeIf {
+        activity.controller === it && it.rootJob.isActive && !activity.isFinishing
+    }
+
+    private fun clearActions() {
+        actionsIdentity = null
+        dialog.setOnShowListener(null)
+        val previous = actions
+        actions = null
+        previous?.dismissOnlyDialog()
+    }
+
+    internal fun closeSelection() {
+        selectionOwner = null
+        state = STATE.CANCELED
+        activeHandler = null
+        clearActions()
+        if (dialog.isShowing) dialog.dismiss()
     }
 
     fun getPageSelectionRectangles(

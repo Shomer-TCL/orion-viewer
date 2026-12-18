@@ -97,9 +97,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     @JvmField
     var _isResumed: Boolean = false
 
-     val selectionAutomata: SelectionAutomata by lazy {
-        SelectionAutomata(this)
-    }
+    private val selectionAutomataDelegate = lazy { SelectionAutomata(this) }
+    val selectionAutomata: SelectionAutomata by selectionAutomataDelegate
 
     private var newTouchProcessor: NewTouchProcessor? = null
 
@@ -1448,6 +1447,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun destroyController() {
+        if (selectionAutomataDelegate.isInitialized()) selectionAutomata.closeSelection()
         viewerPress = null
         closeBookOption()
         log("Controller: destroy")

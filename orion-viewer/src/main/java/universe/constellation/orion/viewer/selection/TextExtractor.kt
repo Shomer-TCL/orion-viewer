@@ -7,12 +7,12 @@ import universe.constellation.orion.viewer.document.Page
 import universe.constellation.orion.viewer.document.TextAndSelection
 import universe.constellation.orion.viewer.document.PageTextBuilder
 import universe.constellation.orion.viewer.document.TextWord
+import universe.constellation.orion.viewer.view.PageLayoutManager
 
 class ExtractionInfo(val page: Page, val absoluteRectWithoutCrop: RectF, val sceneRect: (RectF) -> RectF)
 
-fun SelectionAutomata.getTextByHandlers(startHandler: Handler, endHandler: Handler, isRect: Boolean = false, isSingleWord: Boolean = false): TextAndSelection? {
+fun SelectionAutomata.getTextByHandlers(pageLayoutManager: PageLayoutManager, startHandler: Handler, endHandler: Handler, isRect: Boolean = false, isSingleWord: Boolean = false): TextAndSelection? {
     val screenSelection = SelectionAutomata.getScreenSelectionRect(startHandler, endHandler)
-    val pageLayoutManager = this.activity.controller?.pageLayoutManager ?: return null
     val pageSelectionRectangles = getPageSelectionRectangles(
         screenSelection,
         false,

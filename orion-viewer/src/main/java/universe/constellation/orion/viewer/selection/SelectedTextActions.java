@@ -12,6 +12,7 @@ import android.widget.ImageView;
 import android.widget.PopupWindow;
 
 import universe.constellation.orion.viewer.Action;
+import universe.constellation.orion.viewer.Controller;
 import universe.constellation.orion.viewer.OrionBaseActivityKt;
 import universe.constellation.orion.viewer.OrionViewerActivity;
 import universe.constellation.orion.viewer.R;
@@ -25,8 +26,15 @@ public class SelectedTextActions {
     private String text;
 
     private final Dialog originalDialog;
+    private final OwnerCheck owner;
 
-    public SelectedTextActions(final OrionViewerActivity activity, final Dialog originalDialog) {
+    public interface OwnerCheck {
+        boolean isCurrent();
+    }
+
+    public SelectedTextActions(final OrionViewerActivity activity, final Dialog originalDialog,
+                               final Controller controller, final OwnerCheck owner) {
+        this.owner = owner;
         height = activity.getView().getSceneHeight();
         this.originalDialog = originalDialog;
         popup = new PopupWindow(activity);
@@ -43,6 +51,7 @@ public class SelectedTextActions {
         ImageView copy_to_Clipboard = view.findViewById(R.id.stext_copy_to_clipboard);
         copy_to_Clipboard.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (!isCurrent()) return;
                 popup.dismiss();
                 ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 clipboard.setText(text);
@@ -54,22 +63,25 @@ public class SelectedTextActions {
         ImageView add_bookmark = view.findViewById(R.id.stext_add_bookmark);
         add_bookmark.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (!isCurrent()) return;
                 popup.dismiss();
-                Action.ADD_BOOKMARK.doAction(activity.getController(), activity, text);
+                Action.ADD_BOOKMARK.doAction(controller, activity, text);
             }
         });
 
         ImageView open_dictionary = view.findViewById(R.id.stext_open_dictionary);
         open_dictionary.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (!isCurrent()) return;
                 popup.dismiss();
-                Action.DICTIONARY.doAction(activity.getController(), activity, text);
+                Action.DICTIONARY.doAction(controller, activity, text);
             }
         });
 
         ImageView external_actions = view.findViewById(R.id.stext_send_text);
         external_actions.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (!isCurrent()) return;
                 popup.dismiss();
                 Intent intent = new Intent(android.content.Intent.ACTION_SEND);
                 intent.setType("text/plain");
@@ -92,7 +104,12 @@ public class SelectedTextActions {
         popup.setOnDismissListener(originalDialog::dismiss);
     }
 
+    private boolean isCurrent() {
+        return originalDialog.isShowing() && owner.isCurrent();
+    }
+
     public void show(String text, RectF selectionRect) {
+        if (!isCurrent()) return;
         float x = selectionRect.left, y = 0;
         System.out.println(selectionRect);
         if (selectionRect.bottom <= height * 4 /5) {
