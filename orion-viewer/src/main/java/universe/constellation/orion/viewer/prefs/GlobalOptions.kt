@@ -201,8 +201,14 @@ class GlobalOptions(
         return code
     }
 
+    internal fun readStringOption(key: String, defaultValue: String): String = try {
+        getStringProperty(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     val defaultDictionary: String
-        get() = getStringProperty(DICTIONARY, DEFAULT_DICTIONARY)
+        get() = readStringOption(DICTIONARY, DEFAULT_DICTIONARY)
 
     val einkRefreshAfter: Int
         get() = getIntFromStringProperty(EINK_TOTAL_AFTER, 10)
@@ -230,19 +236,19 @@ class GlobalOptions(
 
 
     val applicationTheme: String
-        get() = getStringProperty(APPLICATION_THEME, APPLICATION_THEME_DEFAULT)
+        get() = readStringOption(APPLICATION_THEME, APPLICATION_THEME_DEFAULT)
 
     val appLanguage: String
-        get() = getStringProperty(APP_LANGUAGE, DEFAULT_LANGUAGE)
+        get() = readStringOption(APP_LANGUAGE, DEFAULT_LANGUAGE)
 
     val walkOrder: String
-        get() = getStringProperty(WALK_ORDER, PageWalker.WALK_ORDER.ABCD.name)
+        get() = readStringOption(WALK_ORDER, PageWalker.WALK_ORDER.ABCD.name)
 
     val pageLayout: Int
         get() = getInt(PAGE_LAYOUT, 0)
 
     val colorMode: String
-        get() = getStringProperty(COLOR_MODE, "CM_NORMAL")
+        get() = readStringOption(COLOR_MODE, "CM_NORMAL")
 
     val SCREEN_BACKLIGHT_TIMEOUT = pref("SCREEN_BACKLIGHT_TIMEOUT", 10, stringAsInt = true)
 

@@ -35,6 +35,21 @@ open class OrionEditTextPreference @JvmOverloads constructor(
     attrs: AttributeSet?
 ) : EditTextPreference(context, attrs) {
 
+    private val xmlDefault = context.preferenceXmlStringDefault(attrs)
+
+    override fun onSetInitialValue(defaultValue: Any?) {
+        if (!showExistingStringWithoutWriting(xmlDefault) { text = it }) {
+            super.onSetInitialValue(defaultValue)
+        }
+    }
+
+    override fun getPersistedString(defaultReturnValue: String?): String? = try {
+        super.getPersistedString(defaultReturnValue)
+    } catch (failure: ClassCastException) {
+        if (preferenceDataStore != null) throw failure
+        defaultReturnValue
+    }
+
     private var minValue: Int? = null
     private var maxValue: Int? = null
 

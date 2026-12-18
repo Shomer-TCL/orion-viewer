@@ -10,6 +10,7 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.CheckBoxPreference
+import androidx.preference.ListPreference
 import universe.constellation.orion.viewer.OrionBaseActivity
 import universe.constellation.orion.viewer.R
 import universe.constellation.orion.viewer.android.DSLPreferenceFragment
@@ -105,6 +106,61 @@ class StoredBooleanCheckBoxPreference(context: Context, attrs: AttributeSet) : C
         super.getPersistedBoolean(defaultReturnValue)
     } catch (_: ClassCastException) {
         // persistBoolean passes !newValue. Returning that fallback lets the user replace the bad value.
+        defaultReturnValue
+    }
+}
+
+/** Mirrors the explicit Android XML String default, including resource-valued labels. */
+internal fun Context.preferenceXmlStringDefault(attrs: AttributeSet?): String? {
+    if (attrs == null) return null
+    val values = obtainStyledAttributes(attrs, intArrayOf(android.R.attr.defaultValue))
+    return try {
+        values.getString(0)
+    } finally {
+        values.recycle()
+    }
+}
+
+internal fun Preference.showExistingStringWithoutWriting(default: String?, display: (String?) -> Unit): Boolean {
+    val store = sharedPreferences ?: return false
+    val name = key ?: return false
+    if (!isPersistent || !store.contains(name)) return false
+    val stored = try {
+        store.getString(name, default)
+    } catch (_: ClassCastException) {
+        default
+    }
+    isPersistent = false
+    try {
+        display(stored)
+    } finally {
+        isPersistent = true
+    }
+    return true
+}
+
+class StoredStringListPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+) : ListPreference(context, attrs) {
+    private var configuredDefault = context.preferenceXmlStringDefault(attrs)
+
+    override fun setDefaultValue(defaultValue: Any?) {
+        super.setDefaultValue(defaultValue)
+        configuredDefault = defaultValue as? String
+    }
+
+    override fun onSetInitialValue(defaultValue: Any?) {
+        if (!showExistingStringWithoutWriting(configuredDefault) { value = it }) {
+            super.onSetInitialValue(defaultValue)
+        }
+    }
+
+    override fun getPersistedString(defaultReturnValue: String?): String? = try {
+        super.getPersistedString(defaultReturnValue)
+    } catch (failure: ClassCastException) {
+        if (preferenceDataStore != null) throw failure
+        // The framework passes null while comparing a deliberately selected value to storage.
         defaultReturnValue
     }
 }

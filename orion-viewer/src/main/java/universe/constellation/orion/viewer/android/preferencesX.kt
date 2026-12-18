@@ -14,6 +14,7 @@ import universe.constellation.orion.viewer.prefs.IntListPreferenceWithIcons
 import universe.constellation.orion.viewer.prefs.ListPreferenceWithIcons
 import universe.constellation.orion.viewer.prefs.ListPreferenceWithIconsLayoutDialog
 import universe.constellation.orion.viewer.prefs.SwitchHeaderPreferenceFragment
+import universe.constellation.orion.viewer.prefs.StoredStringListPreference
 
 abstract class DSLPreferenceFragment : SwitchHeaderPreferenceFragment(), PreferenceFragmentCompat.OnPreferenceDisplayDialogCallback {
 
@@ -67,7 +68,7 @@ abstract class DSLPreferenceFragment : SwitchHeaderPreferenceFragment(), Prefere
         preference(PreferenceCategory(context), init)
 
     inline fun PreferenceGroup.list(init: ListPreference.() -> Unit) =
-        preference(ListPreference(context), init)
+        preference(StoredStringListPreference(context), init)
 
     inline fun PreferenceGroup.listWithIcons(init: ListPreferenceWithIcons.() -> Unit) =
         preference(ListPreferenceWithIcons(context), init)

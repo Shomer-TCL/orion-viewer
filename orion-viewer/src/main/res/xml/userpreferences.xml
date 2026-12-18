@@ -34,7 +34,7 @@
             app:fragment="universe.constellation.orion.viewer.prefs.OrionBookPreferencesFragment"
             app:iconSpaceReserved="false" />
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="DEFAULT"
             android:dialogTitle="@string/pref_app_language"
             android:entries="@array/pref_languages_desc"
@@ -50,7 +50,7 @@
         android:title="@string/pref_category_device_parameters"
         app:iconSpaceReserved="false">
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="10"
             android:dialogTitle="@string/pref_screen_backlight_timeout"
             android:entries="@array/screen_backligth_timeout_desc"

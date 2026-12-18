@@ -10,7 +10,7 @@
         android:title="@string/pref_category_general"
         app:iconSpaceReserved="false">
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="DEFAULT"
             android:dialogTitle="@string/pref_application_theme"
             android:entries="@array/application_theme_desc"
@@ -72,7 +72,7 @@
         android:title="@string/pref_category_status_bar"
         app:iconSpaceReserved="false">
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="TOP"
             android:key="STATUS_BAR_POSITION"
             android:summary="@string/pref_value"
@@ -81,7 +81,7 @@
             android:entryValues="@array/status_bar_position"
             app:iconSpaceReserved="false" />
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="MEDIUM"
             android:key="STATUS_BAR_SIZE"
             android:summary="@string/pref_value"
