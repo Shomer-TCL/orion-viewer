@@ -123,7 +123,15 @@ internal fun Context.createContentCopyStage(): File = File.createTempFile("orion
 
 /** Publish fully closed input, rather than truncating the cache path during provider I/O. */
 @Synchronized
-internal fun Context.publishContentCopy(stage: File, fileInfo: FileInfo?, extension: String): Pair<File, java.io.Closeable> {
+internal fun Context.publishContentCopy(
+    stage: File,
+    fileInfo: FileInfo?,
+    extension: String,
+    claimPublication: () -> Boolean,
+): Pair<File, java.io.Closeable>? {
+    // Claim under the cache monitor, before creating/replacing any managed file.
+    // A claimed publication finishes in this monitor even if its UI owner retires.
+    if (!claimPublication()) return null
     val stable = fileInfo?.canHaveStableCopy() == true
     val expectedLength = fileInfo?.size ?: 0L
     if (stable && expectedLength > 0 && stage.length() != expectedLength) {

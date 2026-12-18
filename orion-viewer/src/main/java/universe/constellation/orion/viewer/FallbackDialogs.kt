@@ -257,9 +257,9 @@ open class FallbackDialogs {
                     )
                 }
             },
-            afterCopy: () -> Unit = {},
+            afterCopy: suspend () -> Unit = {},
             shouldDeliver: () -> Boolean = { true },
-            onFinished: () -> Unit = {},
+            onFinished: suspend () -> Unit = {},
             callbackAction: () -> Unit
         ) {
             val res = this.orionApplication.idlingRes
@@ -356,41 +356,62 @@ private fun saveContentInTmpFile(
         return
     }
 
-    val stage = try {
-        activity.createContentCopyStage()
-    } catch (e: IOException) {
-        dialog.dismiss()
-        myActivity.showErrorReportDialog(
-            R.string.error_on_file_saving_title, R.string.error_on_file_saving_title,
-            intent, "", e,
-        )
-        return
-    }
-    var published: Pair<File, java.io.Closeable>? = null
-    myActivity.saveFileByUri(
-        intent, uri, stage.toUri(),
-        afterCopy = { published = myActivity.publishContentCopy(stage, fileInfo, extension) },
-        shouldDeliver = { myActivity.ownsOpenRequest(intent) },
-        onFinished = {
-            try {
-                published?.second?.close()
-            } finally {
-                runCatching { stage.delete() }
+    val owner = myActivity.beginTemporaryCopy(intent)
+    GlobalScope.launch(Dispatchers.Main) {
+        if (!myActivity.ownsTemporaryCopy(owner)) {
+            myActivity.finishTemporaryCopy(owner)
+            return@launch
+        }
+        val stage = try {
+            withContext(Dispatchers.IO) { activity.createContentCopyStage() }
+        } catch (e: IOException) {
+            if (myActivity.ownsTemporaryCopy(owner)) {
+                dialog.dismiss()
+                myActivity.showErrorReportDialog(
+                    R.string.error_on_file_saving_title, R.string.error_on_file_saving_title,
+                    intent, "", e,
+                )
             }
-        },
-    ) {
-        val (toFile, reservation) = published ?: return@saveFileByUri
-        dialog.dismiss()
-        myActivity.openReservedCopy(
-            Intent(Intent.ACTION_VIEW).apply {
-                setClass(myActivity.applicationContext, OrionViewerActivity::class.java)
-                data = Uri.fromFile(toFile)
-                addCategory(Intent.CATEGORY_DEFAULT)
-                putExtra(OrionViewerActivity.USER_INTENT, false)
+            myActivity.finishTemporaryCopy(owner)
+            return@launch
+        }
+        var published: Pair<File, java.io.Closeable>? = null
+        myActivity.saveFileByUri(
+            intent, uri, stage.toUri(),
+            afterCopy = {
+                // Main owns the Viewer state; the atomic claim is made under the IO cache lock.
+                val mayPublish = withContext(Dispatchers.Main.immediate) {
+                    myActivity.ownsTemporaryCopy(owner)
+                }
+                if (mayPublish) {
+                    published = myActivity.publishContentCopy(stage, fileInfo, extension, owner::claimPublication)
+                }
             },
-            reservation,
-        )
-        published = null
+            shouldDeliver = { myActivity.ownsTemporaryCopy(owner) },
+            onFinished = {
+                myActivity.finishTemporaryCopy(owner)
+                withContext(Dispatchers.IO) {
+                    try {
+                        published?.second?.close()
+                    } finally {
+                        runCatching { stage.delete() }
+                    }
+                }
+            },
+        ) {
+            val (toFile, reservation) = published ?: return@saveFileByUri
+            dialog.dismiss()
+            myActivity.openReservedCopy(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setClass(myActivity.applicationContext, OrionViewerActivity::class.java)
+                    data = Uri.fromFile(toFile)
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    putExtra(OrionViewerActivity.USER_INTENT, false)
+                },
+                reservation,
+            )
+            published = null
+        }
     }
 }
 

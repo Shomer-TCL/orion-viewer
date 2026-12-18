@@ -96,12 +96,37 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private var intentResolution: Job? = null
     private var openGeneration = 0L
     private var activeOpenRequest: Intent? = null
+    private var temporaryCopyOwner: TemporaryCopyOwner? = null
     private var controllerOpenRequest: Intent? = null
     private var layoutReadyController: Controller? = null
     private var bookOptionsOwner: BookOptionsOwner? = null
 
     internal fun ownsOpenRequest(request: Intent): Boolean =
         activeOpenRequest === request && !isFinishing && !hasOrionActivityDestroyed()
+
+    internal class TemporaryCopyOwner(val request: Intent, val generation: Long) {
+        private val pendingPublication = java.util.concurrent.atomic.AtomicBoolean(true)
+
+        fun claimPublication(): Boolean = pendingPublication.compareAndSet(true, false)
+        fun invalidatePublication() { pendingPublication.set(false) }
+    }
+
+    internal fun beginTemporaryCopy(request: Intent): TemporaryCopyOwner {
+        retireTemporaryCopy()
+        return TemporaryCopyOwner(request, openGeneration).also { temporaryCopyOwner = it }
+    }
+
+    internal fun ownsTemporaryCopy(owner: TemporaryCopyOwner): Boolean =
+        temporaryCopyOwner === owner && openGeneration == owner.generation && ownsOpenRequest(owner.request)
+
+    internal fun finishTemporaryCopy(owner: TemporaryCopyOwner) {
+        owner.invalidatePublication()
+        if (temporaryCopyOwner === owner) temporaryCopyOwner = null
+    }
+
+    private fun retireTemporaryCopy() {
+        temporaryCopyOwner?.let(::finishTemporaryCopy)
+    }
 
     @JvmField
     var _isResumed: Boolean = false
@@ -232,6 +257,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     internal fun processIntentAndCheckPermission(intent: Intent, isUserIntent: Boolean = false) {
+        retireTemporaryCopy()
         log("Trying to open document; source=${intent.data.documentSourceKind()}")
         analytics.onNewIntent(contentResolver, intent, isUserIntent, isNewUI)
         showErrorPanel(false)
@@ -791,6 +817,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     override fun onDestroy() {
+        retireTemporaryCopy()
         markOrionActivityDestroyed()
         openGeneration++
         activeOpenRequest = null
