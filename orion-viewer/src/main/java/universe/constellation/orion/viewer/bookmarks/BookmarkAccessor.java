@@ -29,6 +29,7 @@ import universe.constellation.orion.viewer.R;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static universe.constellation.orion.viewer.LoggerKt.log;
 
@@ -40,6 +41,23 @@ import static universe.constellation.orion.viewer.LoggerKt.log;
 public class BookmarkAccessor extends SQLiteOpenHelper {
 
     private static final int DATABASE_VERSION = 1;
+    static final ReentrantLock WRITE_OWNER = new ReentrantLock();
+
+    public static final class ImportBusyException extends RuntimeException { }
+
+    public interface UiWrite<T> {
+        T run();
+    }
+
+    /** Main-thread entry points may retry without waiting for the background import writer. */
+    public static <T> T tryUiWrite(UiWrite<T> operation) {
+        if (!WRITE_OWNER.tryLock()) throw new ImportBusyException();
+        try {
+            return operation.run();
+        } finally {
+            WRITE_OWNER.unlock();
+        }
+    }
 
     private static final String BOOKMARKS_TABLE_NAME = "bookmarks";
 
@@ -162,7 +180,8 @@ public class BookmarkAccessor extends SQLiteOpenHelper {
     public long selectBookId(String name, long size) {
         SQLiteDatabase dataBase = getReadableDatabase();
         long id = -1;
-        try (Cursor c = dataBase.rawQuery("select " + BOOK_ID + " from " + BOOKS_TABLE_NAME + " where " + BOOK_NAME + " = \"" + name + "\" and " + BOOK_FILE_SIZE + " = " + size, null)) {
+        try (Cursor c = dataBase.rawQuery("select " + BOOK_ID + " from " + BOOKS_TABLE_NAME + " where " +
+                BOOK_NAME + " = ? and " + BOOK_FILE_SIZE + " = ?", new String[]{name, Long.toString(size)})) {
             if (c != null && c.moveToFirst()) {
                 int columnIndex = c.getColumnIndex(BOOK_ID);
                 if (columnIndex >= 0) {
@@ -177,66 +196,83 @@ public class BookmarkAccessor extends SQLiteOpenHelper {
 
 
     public long insertOrUpdate(String name, long size) {
-        SQLiteDatabase dataBase = getReadableDatabase();
+        WRITE_OWNER.lock();
+        try {
+            long existing = selectBookId(name, size);
+            if (existing != -1) return existing;
+            SQLiteDatabase dataBase = getReadableDatabase();
 
-        ContentValues cv = new ContentValues();
-        cv.put(BOOK_NAME, name);
-        cv.put(BOOK_FILE_SIZE, size);
-        long id = dataBase.insert(BOOKS_TABLE_NAME, null, cv);
-        System.out.println("insertOrUpdate " + id);
-        return id;
+            ContentValues cv = new ContentValues();
+            cv.put(BOOK_NAME, name);
+            cv.put(BOOK_FILE_SIZE, size);
+            long id = dataBase.insert(BOOKS_TABLE_NAME, null, cv);
+            System.out.println("insertOrUpdate " + id);
+            return id;
+        } finally {
+            WRITE_OWNER.unlock();
+        }
     }
 
 
     public long insertOrUpdateBookmark(long bookId, int page, String text) {
-        log("Inserting bookmark for book " + bookId + " and page " + (page + 1));
-        SQLiteDatabase dataBase = getReadableDatabase();
-        Cursor c = null;
-        long bookmarkId = -1;
-
+        WRITE_OWNER.lock();
         try {
-            if (bookId != -1 ) {
-                c = dataBase.rawQuery("select " + BOOKMARK_ID + " from " + BOOKMARKS_TABLE_NAME + " where " + BOOK_REF + " = " + bookId + " and " + BOOKMARK_PAGE + " = " + page, null);
-                if (c != null && c.moveToFirst()) {
-                    int columnIndex = c.getColumnIndex(BOOKMARK_ID);
-                    if (columnIndex >= 0) {
-                        bookmarkId = c.getLong(columnIndex);
+            log("Inserting bookmark for book " + bookId + " and page " + (page + 1));
+            SQLiteDatabase dataBase = getReadableDatabase();
+            Cursor c = null;
+            long bookmarkId = -1;
+
+            try {
+                if (bookId != -1 ) {
+                    c = dataBase.rawQuery("select " + BOOKMARK_ID + " from " + BOOKMARKS_TABLE_NAME + " where " + BOOK_REF + " = " + bookId + " and " + BOOKMARK_PAGE + " = " + page, null);
+                    if (c != null && c.moveToFirst()) {
+                        int columnIndex = c.getColumnIndex(BOOKMARK_ID);
+                        if (columnIndex >= 0) {
+                            bookmarkId = c.getLong(columnIndex);
+                        }
                     }
                 }
+            } finally {
+                if (c != null) {
+                    c.close();
+                }
             }
+
+            ContentValues cv = new ContentValues();
+            cv.put(BOOK_REF, bookId);
+            cv.put(BOOKMARK_PAGE, page);
+            cv.put(BOOKMARK_TEXT, text);
+            cv.put(OFFSET_X, 0);
+            cv.put(OFFSET_Y, 0);
+            if (bookmarkId != -1) {
+                cv.put(BOOKMARK_ID, bookmarkId);
+                dataBase.update(BOOKMARKS_TABLE_NAME, cv, BOOKMARK_ID + " = " + bookmarkId, null);
+            } else {
+                bookmarkId = dataBase.insert(BOOKMARKS_TABLE_NAME, null, cv);
+            }
+
+            log("Inserted bookmarkdId = " + bookmarkId);
+            return bookmarkId;
+
         } finally {
-            if (c != null) {
-                c.close();
-            }
+            WRITE_OWNER.unlock();
         }
-
-        ContentValues cv = new ContentValues();
-        cv.put(BOOK_REF, bookId);
-        cv.put(BOOKMARK_PAGE, page);
-        cv.put(BOOKMARK_TEXT, text);
-        cv.put(OFFSET_X, 0);
-        cv.put(OFFSET_Y, 0);
-        if (bookmarkId != -1) {
-            cv.put(BOOKMARK_ID, bookmarkId);
-            dataBase.update(BOOKMARKS_TABLE_NAME, cv, BOOKMARK_ID + " = " + bookmarkId, null);
-        } else {
-            bookmarkId = dataBase.insert(BOOKMARKS_TABLE_NAME, null, cv);
-        }
-
-        log("Inserted bookmarkdId = " + bookmarkId);
-        return bookmarkId;
-
     }
 
     public void deleteBookmark(long bookmarkId) {
-        log("Deleting bookmark " + bookmarkId);
-        SQLiteDatabase dataBase = getReadableDatabase();
+        WRITE_OWNER.lock();
+        try {
+            log("Deleting bookmark " + bookmarkId);
+            SQLiteDatabase dataBase = getReadableDatabase();
 
-        ContentValues cv = new ContentValues();
-        cv.put(BOOKMARK_ID, bookmarkId);
-        int rows = dataBase.delete(BOOKMARKS_TABLE_NAME, BOOKMARK_ID + " = " + bookmarkId, null);
+            ContentValues cv = new ContentValues();
+            cv.put(BOOKMARK_ID, bookmarkId);
+            int rows = dataBase.delete(BOOKMARKS_TABLE_NAME, BOOKMARK_ID + " = " + bookmarkId, null);
 
-        log("Affected rows: " + rows);
+            log("Affected rows: " + rows);
+        } finally {
+            WRITE_OWNER.unlock();
+        }
     }
 
 

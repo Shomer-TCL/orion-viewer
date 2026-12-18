@@ -60,6 +60,11 @@
     <string name="outline_expand_all">Expand all</string>
     <string name="outline_collapse_all">Collapse all</string>
     <string name="outline_history_empty">No jumps yet</string>
+    <string name="bookmark_preview_previous">Previous books</string>
+    <string name="bookmark_preview_next">Next books</string>
+    <string name="bookmark_import_in_progress">Importing bookmarks…</string>
+    <string name="bookmark_import_write_busy">Bookmarks are being imported. Try again when the import finishes.</string>
+    <string name="bookmark_import_refresh_failed">Bookmarks were imported, but the list couldn’t refresh</string>
     <string name="outline_history_page">page %1$s</string>
     <string name="link_open_title">Open link?</string>
     <string name="link_open">Open</string>

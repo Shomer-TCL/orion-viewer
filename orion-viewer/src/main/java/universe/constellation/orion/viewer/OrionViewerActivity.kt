@@ -39,6 +39,7 @@ import universe.constellation.orion.viewer.Permissions.ReadAccessChannel
 import universe.constellation.orion.viewer.Permissions.checkAndRequestStorageAccess
 import universe.constellation.orion.viewer.Permissions.hasReadStoragePermission
 import universe.constellation.orion.viewer.analytics.PERMISSION_ASKED
+import universe.constellation.orion.viewer.bookmarks.BookmarkAccessor
 import universe.constellation.orion.viewer.analytics.PERMISSION_FROM_BOOK
 import universe.constellation.orion.viewer.analytics.PERMISSION_RESULT
 import universe.constellation.orion.viewer.analytics.PERMISSION_SHOWN
@@ -742,8 +743,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             if (!ownsBookOption(this, owner) || bookInfo == null || lastPageInfo !== bookInfo) return@initOptionDialogPanel
             val text = findMyViewById(R.id.add_bookmark_text) as EditText
             try {
-                insertBookmark(openedPage, text.text.toString())
-                dismiss()
+                val saved = BookmarkAccessor.tryUiWrite { insertBookmark(openedPage, text.text.toString()) }
+                if (saved) dismiss() else showWarning(R.string.ex_msg_operation_failed)
+            } catch (_: BookmarkAccessor.ImportBusyException) {
+                showWarning(R.string.bookmark_import_write_busy)
             } catch (e: Exception) {
                 e.printStackTrace()
                 analytics.error(e)
