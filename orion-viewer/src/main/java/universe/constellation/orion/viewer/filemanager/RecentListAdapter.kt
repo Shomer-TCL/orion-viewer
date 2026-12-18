@@ -29,8 +29,13 @@ import universe.constellation.orion.viewer.R
 import universe.constellation.orion.viewer.prefs.GlobalOptions
 import java.util.Locale
 
-class RecentListAdapter(context: Context, val globalOptions: GlobalOptions) :
-    ArrayAdapter<GlobalOptions.RecentEntry>(context, R.layout.recent_entry, R.id.fileName, globalOptions.recentFiles) {
+class RecentListAdapter(
+    context: Context,
+    val globalOptions: GlobalOptions,
+    private val onRemove: (RecentListAdapter, GlobalOptions.RecentEntry) -> Unit,
+) : ArrayAdapter<GlobalOptions.RecentEntry>(
+    context, R.layout.recent_entry, R.id.fileName, globalOptions.recentFiles.toMutableList(),
+) {
 
     var showTrashButton = false
 
@@ -44,10 +49,7 @@ class RecentListAdapter(context: Context, val globalOptions: GlobalOptions) :
             iconView.setImageResource(icon)
 
             val delete = newConvertView.findViewById<ImageView>(R.id.trash)
-            delete.setOnClickListener {
-                this.remove(entry)
-                globalOptions.removeRecentEntry(entry)
-            }
+            delete.setOnClickListener { onRemove(this, entry) }
             delete.visibility = if (showTrashButton) View.VISIBLE else View.GONE
 
             val fileName = newConvertView.findViewById<TextView>(R.id.fileName)!!

@@ -107,9 +107,15 @@ class GlobalOptions(
         }
     }
 
-    fun removeRecentEntry(toRemove: RecentEntry) {
-        recentFiles.remove(toRemove)
+    internal fun hasRecentEntry(entry: RecentEntry): Boolean =
+        recentFiles.any { it === entry }
+
+    internal fun removeRecentEntryIfCurrent(entry: RecentEntry): Boolean {
+        val index = recentFiles.indexOfFirst { it === entry }
+        if (index < 0) return false
+        recentFiles.removeAt(index)
         saveRecentFiles()
+        return true
     }
 
     fun saveRecentFiles() {
