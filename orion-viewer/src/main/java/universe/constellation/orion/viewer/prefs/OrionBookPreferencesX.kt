@@ -121,6 +121,23 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
             var editedPage = docPage()
             fun numbering(pagesPerSheet: Int = store.getInt(PAGES_PER_SHEET.prefKey, 1)) =
                 PageNumbering(store.getInt(LOGICAL_PAGE_OFFSET.prefKey, 0), pagesPerSheet)
+            fun plainNumber(docPage: Int, value: PageNumbering): Long =
+                docPage.toLong() * (if (value.isSpread) 2L else 1L) + 1L
+            val intRange = Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+            fun checkedOffset(candidate: Long, value: PageNumbering, pageCount: Int): Int? {
+                if (pageCount <= 0 || candidate !in intRange) return null
+                val lastPlain = plainNumber(pageCount - 1, value) + (if (value.isSpread) 1L else 0L)
+                if (1L + candidate !in intRange || lastPlain + candidate !in intRange) return null
+                // Roman labels derive from an unshifted Int even when their stored number is <= 0.
+                if (minOf(lastPlain, -candidate) > Int.MAX_VALUE.toLong()) return null
+                return candidate.toInt()
+            }
+
+            fun rejectNumbering(): Boolean {
+                activity.showFastMessage(pref_book_page_numbering_out_of_range)
+                return false
+            }
+
             fun refreshNumberingSummary() {
                 //setting the provider is the public way to make the preference re-read it
                 findPreference<EditTextPreference>(LOGICAL_PAGE_OFFSET.prefKey)?.let { it.summaryProvider = it.summaryProvider }
@@ -141,10 +158,21 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                         if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val old = numbering()
                         val new = numbering((newValue as String).toInt())
-                        if (old.offset != 0 && old.isSpread != new.isSpread) {
-                            //the offset counts book pages: keep the numbers the user has set up for the current page
+                        if (old.isSpread != new.isSpread) {
                             val page = docPage()
-                            store.putInt(LOGICAL_PAGE_OFFSET.prefKey, new.offsetFor(page, old.firstOn(page)))
+                            val pageCount = owner.controller.pageCount
+                            if (page !in 0 until pageCount) return@setOnPreferenceChangeListener rejectNumbering()
+                            val candidate = if (old.offset == 0) {
+                                0L
+                            } else {
+                                // Preserve the leading label without reusing a wrapped legacy value.
+                                val printed = plainNumber(page, old) + old.offset.toLong()
+                                if (printed !in intRange) return@setOnPreferenceChangeListener rejectNumbering()
+                                printed - plainNumber(page, new)
+                            }
+                            val offset = checkedOffset(candidate, new, pageCount)
+                                ?: return@setOnPreferenceChangeListener rejectNumbering()
+                            if (old.offset != 0) store.putInt(LOGICAL_PAGE_OFFSET.prefKey, offset)
                         }
                         //the new value is stored after the listener
                         view?.post { if (owner.isCurrent()) refreshNumberingSummary() }
@@ -173,14 +201,19 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                     setOnPreferenceChangeListener { _, newValue ->
                         if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val text = (newValue as String).trim()
-                        val printedNumber = text.toIntOrNull()
-                        if (text.isEmpty() || printedNumber != null) {
-                            store.putInt(
-                                LOGICAL_PAGE_OFFSET.prefKey,
-                                if (printedNumber == null) 0 else numbering().offsetFor(editedPage, printedNumber)
-                            )
-                            refreshNumberingSummary()
+                        val value = numbering()
+                        val pageCount = owner.controller.pageCount
+                        val candidate = if (text.isEmpty()) {
+                            0L
+                        } else {
+                            val printed = text.toIntOrNull() ?: return@setOnPreferenceChangeListener rejectNumbering()
+                            if (editedPage !in 0 until pageCount) return@setOnPreferenceChangeListener rejectNumbering()
+                            printed.toLong() - plainNumber(editedPage, value)
                         }
+                        val offset = checkedOffset(candidate, value, pageCount)
+                            ?: return@setOnPreferenceChangeListener rejectNumbering()
+                        store.putInt(LOGICAL_PAGE_OFFSET.prefKey, offset)
+                        refreshNumberingSummary()
                         false
                     }
                 }
