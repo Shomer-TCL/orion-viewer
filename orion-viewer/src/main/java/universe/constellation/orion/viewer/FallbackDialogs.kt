@@ -238,10 +238,10 @@ open class FallbackDialogs {
             originalContentUri: Uri,
             targetFileUri: Uri,
             handler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, exception ->
-                exception.printStackTrace()
+                log(exception.safeDocumentDiagnostic())
                 if (exception is SourceUnavailableException) {
                     //nothing to report: the other app has withdrawn the file
-                    analytics.logWarning(exception.message!!)
+                    analytics.logWarning("Document source no longer available")
                     createThemedAlertBuilder()
                         .setTitle(R.string.fileopen_source_unavailable)
                         .setMessage(exception.message)

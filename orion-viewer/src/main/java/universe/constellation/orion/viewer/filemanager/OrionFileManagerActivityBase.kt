@@ -38,6 +38,7 @@ import universe.constellation.orion.viewer.analytics.PERMISSION_FROM_START
 import universe.constellation.orion.viewer.analytics.PERMISSION_RESULT
 import universe.constellation.orion.viewer.analytics.PERMISSION_SHOWN
 import universe.constellation.orion.viewer.android.isAtLeastKitkat
+import universe.constellation.orion.viewer.documentSourceKind
 import universe.constellation.orion.viewer.formats.FileFormats
 import universe.constellation.orion.viewer.getVectorDrawable
 import universe.constellation.orion.viewer.log
@@ -281,7 +282,7 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
                 if (globalOptions.OPEN_ARCHIVES_AS_COMICS.value) FileFormats.archiveMimeTypes else emptySet()
 
     open fun openFile(uri: Uri, isFromSystemFM: Boolean = false) {
-        log("Opening new book: $uri")
+        log("Opening new book; source=${uri.documentSourceKind()}")
 
         startActivity(
             Intent(Intent.ACTION_VIEW).apply {

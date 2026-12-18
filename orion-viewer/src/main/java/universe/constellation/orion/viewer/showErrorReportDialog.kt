@@ -13,6 +13,18 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.lang.RuntimeException
 
+/** Keep code locations without provider/engine messages, causes or suppressed exceptions. */
+internal fun Throwable.safeDocumentDiagnostic(): Throwable =
+    RuntimeException(javaClass.name).also { it.stackTrace = stackTrace }
+
+internal fun Uri?.documentSourceKind(): String = when (this?.scheme) {
+    null -> "none"
+    "content" -> "content"
+    "file" -> "file"
+    "http", "https" -> "web"
+    else -> "other"
+}
+
 internal fun Throwable.exceptionStackTrace(): String {
     val exceptionWriter = StringWriter()
     val printWriter = PrintWriter(exceptionWriter)
@@ -26,7 +38,8 @@ internal fun OrionBaseActivity.showErrorReportDialog(dialogTitle: Int, messageTi
 }
 
 internal fun OrionBaseActivity.showErrorReportDialog(dialogTitle: String, messageTitle: String, intent: Intent, info: String? = null, exception: Throwable? = null) {
-    this.analytics.error(exception ?: RuntimeException(), intent.toString())
+    this.analytics.error(exception?.safeDocumentDiagnostic() ?: RuntimeException(),
+        "Document operation failed; source=${intent.data.documentSourceKind()}")
 
     val view = layoutInflater.inflate(R.layout.crash_dialog, null)
     val textView = view.findViewById<TextView>(R.id.crashTextView)
@@ -44,7 +57,7 @@ internal fun OrionBaseActivity.showErrorReportDialog(dialogTitle: String, messag
         try {
             reportErrorVia(viaEmail, messageTitle, fullMessage)
         } catch (e: ActivityNotFoundException) {
-            this.analytics.error(e)
+            this.analytics.error(e.safeDocumentDiagnostic(), "No report handler")
             showLongMessage("No application can handle this request. Please install ${if (viaEmail) "a web browser" else "an e-mail client"}")
         }
 

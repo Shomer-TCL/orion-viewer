@@ -135,7 +135,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 bookId = orionApplication.getBookmarkAccessor().selectBookId(info.simpleFileName, info.fileSize)
                 orionApplication.tempOptions!!.bookId = bookId
             }
-            log("...book id = $bookId")
+            log("Selected book identifier")
             return bookId
         }
 
@@ -210,7 +210,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun askReadPermissionOrOpenExisting(fileInfo: FileInfo, intent: Intent) {
-        log("Checking permissions for: $fileInfo")
+        log("Checking permissions for document")
         myState = MyState.WAITING_ACTION
         showFallbackWindow(intent) {
             if (fileInfo.isRestrictedAccessPath() || hasReadStoragePermission(this)) {
@@ -231,7 +231,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     internal fun processIntentAndCheckPermission(intent: Intent, isUserIntent: Boolean = false) {
-        log("Trying to open document by $intent...")
+        log("Trying to open document; source=${intent.data.documentSourceKind()}")
         analytics.onNewIntent(contentResolver, intent, isUserIntent, isNewUI)
         showErrorPanel(false)
 
@@ -250,7 +250,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         intentResolution?.cancel()
         val uri = intent.data
         if (uri != null) {
-            log("Try to open file by $uri")
+            log("Resolving document; source=${uri.documentSourceKind()}")
             val idlingRes = orionApplication.idlingRes
             idlingRes.busy()
             intentResolution = lifecycleScope.launch {
@@ -276,10 +276,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 }
             }
         } else {
-            /* The activity is exported for VIEW intents, so any app may start it by name without a
-               book; the referrer names that app (usually "android-app://<package>"). */
-            val referrer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) referrer else null
-            val error = RuntimeException("Unexpected state $intent, referrer=$referrer")
+            // The exported activity can be started explicitly without a document.
+            val error = RuntimeException("Document open request did not contain a source")
             log(error)
             analytics.error(error)
         }
@@ -322,7 +320,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
             if (cacheFileIfExists == null) {
                 askReadPermissionOrOpenExisting(fileInfo, intent)
-                log("Waiting for read permissions for $intent")
+                log("Waiting for document read permission")
                 return
             } else {
                 cacheLease = cacheFileIfExists.second
@@ -398,7 +396,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 if (!stillOwnsOpen()) return@launch
                 logMemoryState()
                 log("openFileAndDestroyOldController")
-                log("Trying to open file: $file")
+                log("Trying to open local document")
                 val rootJob = Job()
                 val readerExecutor = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
                 executor = readerExecutor
@@ -1366,7 +1364,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        log("On activity result requestCode=$requestCode resultCode=$resultCode data=$data originalIntent=$intent")
+        log("On activity result requestCode=$requestCode resultCode=$resultCode")
         when (requestCode) {
             OPEN_BOOKMARK_ACTIVITY_RESULT -> {
                 val request = bookmarkRequest ?: return
@@ -1455,12 +1453,12 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
             } catch (e: ActivityNotFoundException) {
-                log("No handler for $uri", e)
+                log("No document link handler", e.safeDocumentDiagnostic())
                 showWarning(R.string.link_no_handler)
             } catch (e: RuntimeException) {
                 /* The system refuses some links outright: a file:// one (FileUriExposedException),
                    e.g. a document exported with links to files on the author's computer. */
-                log("Can't open $uri", e)
+                log("Document link could not be opened", e.safeDocumentDiagnostic())
                 analytics.error(e, "external link, scheme=${Uri.parse(uri).scheme}")
                 showWarning(R.string.link_no_handler)
             }
@@ -1652,7 +1650,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private fun showOpenProblem(problem: OpenProblem, intent: Intent) {
         showErrorAndErrorPanel(
             getString(R.string.crash_on_book_opening_title), problem.describe(resources), intent,
-            problem.error, sendException = problem.report
+            problem.error, sendException = problem.error ?: problem.report,
+            diagnosticKind = problem.javaClass.simpleName
         )
     }
 
@@ -1661,14 +1660,17 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         message: String,
         intent: Intent,
         exception: Throwable? = null,
-        sendException: Throwable? = exception
+        sendException: Throwable? = exception,
+        diagnosticKind: String = "OpenError",
     ) {
+        val diagnostic = "Document open failed; kind=$diagnosticKind, source=${intent.data.documentSourceKind()}"
         if (sendException != null) {
-            log(sendException)
-            analytics.error(sendException, "$message $intent")
+            val safeError = sendException.safeDocumentDiagnostic()
+            log(safeError)
+            analytics.error(safeError, diagnostic)
         } else {
-            logError("$message $intent")
-            analytics.logWarning("$message $intent")
+            logError(diagnostic)
+            analytics.logWarning(diagnostic)
         }
         showErrorOnFallbackPanel(message, intent, null, exception = exception)
 

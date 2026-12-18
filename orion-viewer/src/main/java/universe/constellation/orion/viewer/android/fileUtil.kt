@@ -11,30 +11,18 @@ import android.system.Os
 import androidx.core.database.getStringOrNull
 import universe.constellation.orion.viewer.FileInfo
 import universe.constellation.orion.viewer.analytics.Analytics
+import universe.constellation.orion.viewer.documentSourceKind
 import universe.constellation.orion.viewer.errorInDebugOr
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 import universe.constellation.orion.viewer.log
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
 fun getFileInfo(context: Context, uri: Uri, analytics: Analytics): FileInfo? {
-    val authority = uri.authority
     val id = uri.lastPathSegment
-    val host = uri.host
     val scheme = uri.scheme
-    log(
-        """ 
-            Uri:            
-            Authority: $authority
-            Fragment: ${uri.fragment}
-            Port: ${uri.port}
-            Query: ${uri.query}
-            Scheme: $scheme
-            Host: $host
-            Segments: ${uri.pathSegments}
-            Id: $id
-            """.trimIndent()
-    )
+    log("Inspecting document metadata; source=${uri.documentSourceKind()}")
 
     if (ContentResolver.SCHEME_FILE == scheme) {
         return uri.path?.let { path ->
@@ -61,7 +49,7 @@ fun getFileInfo(context: Context, uri: Uri, analytics: Analytics): FileInfo? {
     }
 
     try {
-        log("Obtaining path through descriptor via $authority")
+        log("Checking document descriptor")
         val (pathFromDescriptor, fileLength) = context.contentResolver.openFileDescriptor(uri, "r")?.use { getFileDataFromDescriptor(it) } ?: return null
         if (pathFromDescriptor == null) return null
         return FileInfo(
@@ -73,7 +61,7 @@ fun getFileInfo(context: Context, uri: Uri, analytics: Analytics): FileInfo? {
             lastModified = lastModified,
             pathOrigin = "descriptor"
         ).also {
-            log("Returning descriptor file info: $it")
+            log("Resolved document through descriptor")
         }
     } catch (e: FileNotFoundException) {
         //the descriptor is only a shortcut to the path, a provider may well refuse it and still serve the data
@@ -81,7 +69,7 @@ fun getFileInfo(context: Context, uri: Uri, analytics: Analytics): FileInfo? {
     } catch (e: SecurityException) {
         return FileInfo(displayName, sizeOrZero, id, "", uri, readError = streamError(context, uri, e, analytics), lastModified = lastModified)
     } catch (e: Throwable) {
-        errorInDebugOr(e.toString()) { e.printStackTrace() }
+        errorInDebugOr("Document descriptor failed: ${e.javaClass.name}") { e.safeDocumentDiagnostic().printStackTrace() }
     }
 
     return FileInfo(displayName, sizeOrZero, id, "", uri, lastModified = lastModified)
@@ -92,17 +80,17 @@ fun getFileInfo(context: Context, uri: Uri, analytics: Analytics): FileInfo? {
  * the temporary file opens. Returns the failure if the data is unreachable that way too.
  */
 private fun streamError(context: Context, uri: Uri, descriptorError: Exception, analytics: Analytics): Exception? {
-    log("No descriptor for $uri: $descriptorError")
+    log("Document descriptor unavailable: ${descriptorError.javaClass.name}")
     try {
         context.contentResolver.openInputStream(uri)?.close() ?: return descriptorError
         return null
     } catch (e: FileNotFoundException) {
         //the provider has no such file (any more): a regular outcome, not a bug
-        analytics.logWarning("Unreadable source ${uri.authority}: $e")
+        analytics.logWarning("Unreadable document source: ${e.javaClass.name}")
         return e
     } catch (e: SecurityException) {
         //no grant for the uri, e.g. an expired one-off grant
-        analytics.logWarning("Unreadable source ${uri.authority}: $e")
+        analytics.logWarning("Unreadable document source: ${e.javaClass.name}")
         return e
     }
 }
@@ -141,13 +129,13 @@ private fun queryFileColumns(context: Context, uri: Uri, columns: List<String>, 
             }
         } ?: emptyMap()
     } catch (e: IllegalArgumentException) {
-        analytics.logWarning("Query of ${uri.authority} rejected the projection: $e")
+        analytics.logWarning("Document metadata provider rejected the projection: ${e.javaClass.name}")
         return columns.associateWith { getKeyFromCursor(it, context, uri, analytics) }
     } catch (e: SecurityException) {
-        analytics.logWarning("SecurityException: ${e.message}")
+        analytics.logWarning("Document metadata access denied")
         return emptyMap()
     } catch (e: RuntimeException) {
-        analytics.logWarning("Query of ${uri.authority} failed: $e")
+        analytics.logWarning("Document metadata query failed: ${e.javaClass.name}")
         return emptyMap()
     }
 }
@@ -168,13 +156,13 @@ private fun getKeyFromCursor(
             return it.getStringOrNull(columnIndex)
         }
     } catch (e: SecurityException) {
-        analytics.logWarning("SecurityException: ${e.message}")
+        analytics.logWarning("Document metadata access denied")
         return null
     } catch (e: RuntimeException) {
         /* Another app's provider failed in its query(), and its exception came back over binder:
            e.g. NetworkOnMainThreadException from a provider over a network share. The metadata
            is only a hint; the data is still tried through the descriptor or the stream. */
-        analytics.logWarning("Query of ${uri.authority} for $column failed: $e")
+        analytics.logWarning("Document metadata column $column failed: ${e.javaClass.name}")
         return null
     }
 }
