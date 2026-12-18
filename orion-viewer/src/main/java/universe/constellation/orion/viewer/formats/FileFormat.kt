@@ -53,7 +53,7 @@ enum class FileFormats(val extensions: List<String>, vararg val mimeTypes: Strin
         val archiveMimeTypes: Set<String> get() = archiveMimeType2Extension.keys
 
         val String?.isArchiveFileExt: Boolean
-            get() = this != null && lowercase(Locale.getDefault()) in archiveExtensions
+            get() = this != null && lowercase(Locale.ROOT) in archiveExtensions
 
         val supportedMimeTypes by lazy {
             FileFormats.entries.flatMap { it.mimeTypes.toList() }.toTypedArray()
@@ -118,14 +118,14 @@ enum class FileFormats(val extensions: List<String>, vararg val mimeTypes: Strin
         fun String?.isExplicit() = !this.isNullOrBlank() && !contains('*')
 
         fun getMimeTypeFromExtension(ext: String): String? {
-            val extLC = ext.lowercase(Locale.getDefault())
+            val extLC = ext.lowercase(Locale.ROOT)
             return FileFormats.extToMimeType[extLC] ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extLC)
         }
 
         val String?.isSupportedFileExt: Boolean
             get() {
                 if (this == null) return false
-                return supportedExtensions.contains(this.lowercase(Locale.getDefault()))
+                return supportedExtensions.contains(this.lowercase(Locale.ROOT))
             }
 
         val String?.isSupportedMimeType: Boolean

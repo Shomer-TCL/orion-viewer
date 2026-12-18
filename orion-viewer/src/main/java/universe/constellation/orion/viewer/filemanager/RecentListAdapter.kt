@@ -75,4 +75,4 @@ val String.fileExtension
     get() = substringAfterLast('.', "")
 
 val String.fileExtensionLC
-    get() = fileExtension.lowercase(Locale.getDefault())
+    get() = fileExtension.lowercase(Locale.ROOT)

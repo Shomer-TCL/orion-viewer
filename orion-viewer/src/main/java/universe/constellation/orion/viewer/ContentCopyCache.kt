@@ -102,8 +102,9 @@ internal fun Context.createTmpFile(fileInfo: FileInfo?, extension: String): File
         return target
     }
     val fullName = (fileInfo?.name ?: fileInfo?.file?.name ?: "test_book")
-    val noExtName = if (fullName.lowercase(Locale.getDefault()).endsWith(".$extension")) {
-        fullName.substringBeforeLast(".$extension")
+    val suffix = ".$extension"
+    val noExtName = if (fullName.takeLast(suffix.length).lowercase(Locale.ROOT) == suffix.lowercase(Locale.ROOT)) {
+        fullName.dropLast(suffix.length)
     } else {
         fullName
     }

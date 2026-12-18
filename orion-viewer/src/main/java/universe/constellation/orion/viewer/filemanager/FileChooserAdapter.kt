@@ -131,7 +131,7 @@ class FileChooserAdapter(
                 return@FilenameFilter false
             }
 
-            val extension = filename.fileExtension.lowercase(Locale.getDefault())
+            val extension = filename.fileExtension.lowercase(Locale.ROOT)
             extension.isSupportedFileExt ||
                     extension.isArchiveFileExt && OrionApplication.instance.options.OPEN_ARCHIVES_AS_COMICS.value
         }
