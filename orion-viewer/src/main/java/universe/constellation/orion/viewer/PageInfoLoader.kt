@@ -139,7 +139,8 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
                             when (field.type) {
                                 Int::class.javaPrimitiveType -> field[this] = upgrade(fileVersion, name, Integer.valueOf(rawValue))
                                 Boolean::class.javaPrimitiveType -> field[this] = java.lang.Boolean.valueOf(rawValue)
-                                String::class.java -> field[this] = rawValue
+                                // An absent attribute is not a stored String value.
+                                String::class.java -> rawValue?.let { field[this] = it }
                                 else -> log("Unsupported book preferences field type")
                             }
                         }
