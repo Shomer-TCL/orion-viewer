@@ -198,7 +198,18 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
         return super.onOptionsItemSelected(item)
     }
 
+    @Volatile
+    private var orionActivityDestroyed = false
+
+    // Activity.isDestroyed() is API 17; this owner flag is safe on all supported versions.
+    fun hasOrionActivityDestroyed(): Boolean = orionActivityDestroyed
+
+    protected fun markOrionActivityDestroyed() {
+        orionActivityDestroyed = true
+    }
+
     override fun onDestroy() {
+        markOrionActivityDestroyed()
         super.onDestroy()
         device?.onDestroy()
     }

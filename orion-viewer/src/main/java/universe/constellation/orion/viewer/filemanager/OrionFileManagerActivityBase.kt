@@ -301,7 +301,7 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
     private var pendingDrawerFolder: File? = null
 
     internal fun onFoldersPageAvailable(page: FoldersFragment) {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || hasOrionActivityDestroyed()) return
         val pending = pendingDrawerFolder ?: return
         val pager = findViewById<ViewPager>(R.id.viewpager)
         if (pager.currentItem != 0 || page.view == null ||

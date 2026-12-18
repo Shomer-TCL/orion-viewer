@@ -101,7 +101,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private var bookOptionsOwner: BookOptionsOwner? = null
 
     internal fun ownsOpenRequest(request: Intent): Boolean =
-        activeOpenRequest === request && !isFinishing && !isDestroyed
+        activeOpenRequest === request && !isFinishing && !hasOrionActivityDestroyed()
 
     @JvmField
     var _isResumed: Boolean = false
@@ -788,6 +788,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     override fun onDestroy() {
+        markOrionActivityDestroyed()
         openGeneration++
         activeOpenRequest = null
         closeFallbackWindow()
@@ -1029,7 +1030,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     private fun liveBookOptionOwner(owner: Controller): Boolean =
         controller === owner && owner.rootJob.isActive &&
-            !isFinishing && (Build.VERSION.SDK_INT < 17 || !isDestroyed)
+            !isFinishing && !hasOrionActivityDestroyed()
 
     internal fun beginBookOption(owner: Controller, requiresForeground: Boolean = false): BookOptionRequest? {
         if (!liveBookOptionOwner(owner) || (requiresForeground && !_isResumed)) return null
@@ -1581,7 +1582,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private fun doOnLayout(lastPageInfo1: LastPageInfo) {
         val owner = controller ?: return
         (view as View).doOnLayout {
-            if (controller !== owner || lastPageInfo !== lastPageInfo1 || isFinishing || isDestroyed) return@doOnLayout
+            if (controller !== owner || lastPageInfo !== lastPageInfo1 || isFinishing || hasOrionActivityDestroyed()) return@doOnLayout
             if (globalOptions.isShowTapHelp) {
                 TapHelpDialog().show(supportFragmentManager, "TAP_HELP")
 

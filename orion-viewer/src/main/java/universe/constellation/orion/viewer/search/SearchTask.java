@@ -55,7 +55,7 @@ public abstract class SearchTask {
 
     private boolean owns(Request request) {
         return current == request && activity.getController() == controller
-                && controller.getRootJob().isActive() && !activity.isFinishing() && !activity.isDestroyed();
+                && controller.getRootJob().isActive() && !activity.isFinishing() && !activity.hasOrionActivityDestroyed();
     }
 
     protected abstract void onResult(Controller.SearchHit result);
@@ -77,7 +77,7 @@ public abstract class SearchTask {
     public void go(String text, int direction, int displayPage, SimpleLayoutStrategy layout) {
         stop();
         if (activity.getController() != controller || !controller.getRootJob().isActive()
-                || activity.isFinishing() || activity.isDestroyed()) return;
+                || activity.isFinishing() || activity.hasOrionActivityDestroyed()) return;
         Request request = new Request();
         current = request;
         request.progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
