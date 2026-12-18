@@ -75,11 +75,12 @@ class SettingsTransferUi(
     private fun importFrom(uri: Uri) {
         val app = app ?: return
         transfer(app, R.string.settings_imported) {
-            val json = app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            val json = app.contentResolver.openInputStream(uri)?.use { SettingsTransfer.readImportJson(it) }
                 ?: throw IOException("No stream for $uri")
-            //on the main thread: the options' listener updates the open app as the values change
+            val prepared = SettingsTransfer.prepareImport(json)
+            // Listeners still update the open app on Main, only after both sections are valid.
             withContext(Dispatchers.Main) {
-                SettingsTransfer.import(json, app.options.prefs, app.keyBindingPrefs.prefs)
+                SettingsTransfer.applyPrepared(prepared, app.options.prefs, app.keyBindingPrefs.prefs)
             }
         }
     }

@@ -1,10 +1,15 @@
 package universe.constellation.orion.viewer.prefs
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Moves the app settings between devices or installations (issue #64): the options with the tap
@@ -18,6 +23,7 @@ object SettingsTransfer {
 
     private const val FORMAT = "orion-viewer-settings"
     private const val FORMAT_VERSION = 1
+    private const val MAX_IMPORT_BYTES = 1_048_576
 
     private val STATE_KEYS = setOf(
         OrionFileManagerActivity.LAST_OPENED_DIRECTORY,
@@ -48,6 +54,40 @@ object SettingsTransfer {
      * Throws [IllegalArgumentException] for anything but an export of this app, changing nothing.
      */
     fun import(json: String, options: SharedPreferences, keyBindings: SharedPreferences) {
+        applyPrepared(prepareImport(json), options, keyBindings)
+    }
+
+    internal suspend fun readImportJson(input: InputStream): String {
+        val buffer = ByteArray(8192)
+        val data = ByteArrayOutputStream()
+        var remaining = MAX_IMPORT_BYTES
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            // Read at most one more byte than the budget so exact-size files still succeed.
+            val count = input.read(buffer, 0, minOf(buffer.size, remaining + 1))
+            if (count < 0) break
+            if (count == 0) throw IOException("Settings stream made no progress")
+            require(count <= remaining) { "Settings file is too large" }
+            data.write(buffer, 0, count)
+            remaining -= count
+        }
+        return data.toByteArray().toString(Charsets.UTF_8)
+    }
+
+    internal class PreparedImport(
+        val options: Map<String, Any>,
+        val keyBindings: Map<String, Any>,
+    )
+
+    internal fun prepareImport(json: String): PreparedImport = try {
+        decodeImport(json)
+    } catch (e: StackOverflowError) {
+        // Android's recursive JSON parsing/coercion can exhaust its stack even for a small file.
+        // No preferences have been changed at this point.
+        throw IllegalArgumentException("Settings JSON is too deeply nested", e)
+    }
+
+    private fun decodeImport(json: String): PreparedImport {
         val root = try {
             JSONObject(json)
         } catch (e: JSONException) {
@@ -61,8 +101,12 @@ object SettingsTransfer {
         } catch (e: JSONException) {
             throw IllegalArgumentException("Broken settings file", e)
         }
-        options.replaceWith(newOptions)
-        keyBindings.replaceWith(newKeyBindings)
+        return PreparedImport(newOptions, newKeyBindings)
+    }
+
+    internal fun applyPrepared(prepared: PreparedImport, options: SharedPreferences, keyBindings: SharedPreferences) {
+        options.replaceWith(prepared.options)
+        keyBindings.replaceWith(prepared.keyBindings)
     }
 
     private fun SharedPreferences.toJson(): JSONObject {
