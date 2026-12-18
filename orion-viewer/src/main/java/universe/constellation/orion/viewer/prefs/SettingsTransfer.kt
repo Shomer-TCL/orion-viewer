@@ -10,6 +10,9 @@ import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * Moves the app settings between devices or installations (issue #64): the options with the tap
@@ -71,7 +74,15 @@ object SettingsTransfer {
             data.write(buffer, 0, count)
             remaining -= count
         }
-        return data.toByteArray().toString(Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(data.toByteArray()))
+                .toString()
+        } catch (e: CharacterCodingException) {
+            throw IllegalArgumentException("Settings file is not valid UTF-8", e)
+        }
     }
 
     internal class PreparedImport(
