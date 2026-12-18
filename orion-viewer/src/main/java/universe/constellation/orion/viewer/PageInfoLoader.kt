@@ -17,6 +17,8 @@ import java.lang.reflect.Modifier
 
 private const val CURRENT_VERSION = 5
 
+private enum class BookStateLoad { LOADED, UNAVAILABLE, FUTURE_VERSION }
+
 fun loadBookParameters(
     activity: Activity,
     filePath: String,
@@ -27,18 +29,17 @@ fun loadBookParameters(
     /* Named after the book, so a long title (as a percent-encoded uri, say) must be fitted into
        the file name limit: over it the parameters could be neither saved nor loaded. */
     val fileData = fitFileName(filePath.substring(idx + 1) + "." + file.length() + ".xml")
-    var lastPageInfo = LastPageInfo()
-    var successfull = false
-    try {
-        successfull = lastPageInfo.load(activity, fileData)
+    val restored = LastPageInfo()
+    val outcome = try {
+        restored.load(activity, fileData)
     } catch (e: Exception) {
         log("Error on restore book options")
         log(e.safeDocumentDiagnostic())
+        BookStateLoad.UNAVAILABLE
     }
-    if (!successfull) {
-        lastPageInfo = createDefaultLastPageInfo(defaultInitializer)
-    }
-    lastPageInfo.fileData = fileData
+    val lastPageInfo = if (outcome == BookStateLoad.LOADED) restored else createDefaultLastPageInfo(defaultInitializer)
+    // A newer app owns these bytes. All saves already skip a book with no state-file target.
+    lastPageInfo.fileData = fileData.takeUnless { outcome == BookStateLoad.FUTURE_VERSION }
     lastPageInfo.openingFileName = filePath
     lastPageInfo.simpleFileName = filePath.substring(idx + 1)
     lastPageInfo.fileSize = file.length()
@@ -115,7 +116,7 @@ private fun showBookStateError(activity: Activity, message: String, error: Excep
     log(error.safeDocumentDiagnostic())
 }
 
-private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
+private fun LastPageInfo.load(activity: Activity, filePath: String): BookStateLoad {
     var reader: InputStreamReader? = null
     try {
         reader = InputStreamReader(activity.openFileInput(filePath))
@@ -130,6 +131,7 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
                 val name = xpp.name
                 if ("bookParameters" == name) {
                     fileVersion = Integer.valueOf(xpp.getAttributeValue("", "version"))
+                    if (xpp.depth == 1 && fileVersion > CURRENT_VERSION) return BookStateLoad.FUTURE_VERSION
                 } else {
                     try {
                         val rawValue = xpp.getAttributeValue("", "value")
@@ -156,7 +158,7 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
             }
             eventType = xpp.next()
         }
-        return true
+        return BookStateLoad.LOADED
     } catch (e: FileNotFoundException) {
         //do nothing
     } catch (e: XmlPullParserException) {
@@ -172,7 +174,7 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
             }
         }
     }
-    return false
+    return BookStateLoad.UNAVAILABLE
 }
 
 fun LastPageInfo.upgrade(fromVersion: Int, name: String, value: Int): Int {

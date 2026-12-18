@@ -485,6 +485,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
                 val drawView = fullScene.drawView
                 controller1.init(lastPageInfo1, drawView.sceneWidth, drawView.sceneHeight)
+                if (lastPageInfo1.fileData == null && stillOwnsOpen()) {
+                    showLongMessage(getString(R.string.book_state_newer_version))
+                }
 
                 subscriptionManager.sendDocOpenedNotification(controller1)
 

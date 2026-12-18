@@ -14,6 +14,7 @@
     <string name="msg_select_word">Tap a word!</string>
 
     <string name="msg_error">Error</string>
+    <string name="book_state_newer_version">This book has settings from a newer Orion version. Defaults are used for now, and the saved settings will not be overwritten.</string>
     <string name="msg_warning">Warning</string>
     <string name="msg_specify_keyword_for_search">Specify keyword for search</string>
 
