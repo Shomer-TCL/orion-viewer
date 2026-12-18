@@ -758,7 +758,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         var zoom = owner.zoom10000Factor
         val spinnerIndex: Int
-        if (zoom in -3..0) {
+        if (zoom in -2..0) {
             spinnerIndex = -zoom + 1
             zoom = (10000 * owner.currentPageZoom).toInt()
         } else {

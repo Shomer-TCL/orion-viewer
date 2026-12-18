@@ -181,8 +181,10 @@ class SimpleLayoutStrategy private constructor(
     }
 
     override fun changeZoom(zoom: Int): Boolean {
-        if (this.zoom != zoom) {
-            this.zoom = zoom
+        // The supported fit modes are width (0), height (-1), and page (-2).
+        val effectiveZoom = if (zoom < -2) 0 else zoom
+        if (this.zoom != effectiveZoom) {
+            this.zoom = effectiveZoom
             return true
         }
         return false
