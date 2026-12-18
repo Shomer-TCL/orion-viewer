@@ -1150,15 +1150,17 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun doOnLayout(lastPageInfo1: LastPageInfo) {
+        val owner = controller ?: return
         (view as View).doOnLayout {
+            if (controller !== owner || lastPageInfo !== lastPageInfo1 || isFinishing || isDestroyed) return@doOnLayout
             if (globalOptions.isShowTapHelp) {
                 TapHelpDialog().show(supportFragmentManager, "TAP_HELP")
 
                 globalOptions.saveBooleanProperty(GlobalOptions.SHOW_TAP_HELP, false)
                 analytics.dialog(TAP_HELP_DIALOG, true)
             }
-            controller?.restorePosition(lastPageInfo1)
-            controller?.pageLayoutManager?.updateCacheAndRender()
+            owner.restorePosition(lastPageInfo1)
+            owner.pageLayoutManager.updateCacheAndRender()
         }
     }
 

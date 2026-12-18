@@ -287,10 +287,12 @@ class Controller(
 
     fun destroy() {
         activity.subscriptionManager.unSubscribe(listener)
-        activity.view.pageLayoutManager = null
-
-        if (::pageLayoutManager.isInitialized)
+        if (::pageLayoutManager.isInitialized) {
+            if (activity.view.pageLayoutManager === pageLayoutManager) {
+                activity.view.pageLayoutManager = null
+            }
             pageLayoutManager.destroy()
+        }
 
         GlobalScope.launch(Dispatchers.Default) {
             log("Destroying controller for $document...")
