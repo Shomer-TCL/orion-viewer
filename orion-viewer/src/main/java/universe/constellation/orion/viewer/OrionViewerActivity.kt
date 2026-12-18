@@ -85,6 +85,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     /** The provider lookup for the intent being opened; a newer intent cancels it. */
     private var intentResolution: Job? = null
+    private var openGeneration = 0L
 
     @JvmField
     var _isResumed: Boolean = false
@@ -215,10 +216,11 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
         myState = MyState.PROCESSING_INTENT
 
+        openGeneration++
+        intentResolution?.cancel()
         val uri = intent.data
         if (uri != null) {
             log("Try to open file by $uri")
-            intentResolution?.cancel()
             val idlingRes = orionApplication.idlingRes
             idlingRes.busy()
             intentResolution = lifecycleScope.launch {
@@ -303,7 +305,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             return
         }
 
-        openFile(fileToOpen)
+        openFile(fileToOpen, intent)
         myState = MyState.FINISHED
     }
 
@@ -327,7 +329,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     @Throws(Exception::class)
-    private fun openFile(file: File) {
+    private fun openFile(file: File, requestIntent: Intent) {
+        val generation = openGeneration
+        fun stillOwnsOpen() = generation == openGeneration && !isFinishing && !isDestroyed
         logMemoryState()
         log("openFileAndDestroyOldController")
         orionApplication.idlingRes.busy()
@@ -357,26 +361,39 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             fun fail(problem: OpenProblem) {
                 abandon()
                 analytics.errorDuringInitialFileOpen()
-                showOpenProblem(problem, intent)
+                if (stillOwnsOpen()) showOpenProblem(problem, requestIntent)
             }
 
             try {
+                if (!stillOwnsOpen()) {
+                    abandon()
+                    return@launch
+                }
                 val newDocument = withContext(executor + rootJob) {
                     FileUtil.openFile(file, analytics)
                 }.also { openedDocument = it }
 
-                if (!askPassword(newDocument)) {
+                if (!stillOwnsOpen()) {
+                    abandon()
+                    return@launch
+                }
+                val passwordAccepted = askPassword(newDocument)
+                if (!stillOwnsOpen()) {
+                    abandon()
+                    return@launch
+                }
+                if (!passwordAccepted) {
                     abandon()
                     showErrorOnFallbackPanel(
                         getString(R.string.crash_on_book_opening_encrypted),
-                        intent
+                        requestIntent
                     )
                     return@launch
                 }
 
                 if (newDocument.pageCount == 0) {
                     val content = withContext(Dispatchers.IO) { detectFileContent(file.path) }
-                    fail(OpenProblem.NoPages(content, file, newDocument.describeStructure(), intent.data?.host))
+                    fail(OpenProblem.NoPages(content, file, newDocument.describeStructure(), requestIntent.data?.host))
                     return@launch
                 }
 
@@ -386,6 +403,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
 
                 val lastPageInfo1 = loadBookParameters(rootJob, file)
+                if (!stillOwnsOpen()) {
+                    abandon()
+                    return@launch
+                }
                 log("Read LastPageInfo for page ${lastPageInfo1.pageNumber}")
                 lastPageInfo = lastPageInfo1
                 orionApplication.currentBookParameters = lastPageInfo1
@@ -675,6 +696,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     override fun onDestroy() {
+        openGeneration++
         super.onDestroy()
         log("onDestroy")
         destroyController()
