@@ -105,8 +105,9 @@ object SettingsTransfer {
     }
 
     internal fun applyPrepared(prepared: PreparedImport, options: SharedPreferences, keyBindings: SharedPreferences) {
-        options.replaceWith(prepared.options)
-        keyBindings.replaceWith(prepared.keyBindings)
+        val optionsSaved = options.replaceWith(prepared.options)
+        val bindingsSaved = keyBindings.replaceWith(prepared.keyBindings)
+        if (!optionsSaved || !bindingsSaved) throw IOException("Settings changes could not be fully saved")
     }
 
     private fun SharedPreferences.toJson(): JSONObject {
@@ -141,7 +142,7 @@ object SettingsTransfer {
         }
 
     /** Committed, not applied: the options' listener updates the open app right away. */
-    private fun SharedPreferences.replaceWith(values: Map<String, Any>) {
+    private fun SharedPreferences.replaceWith(values: Map<String, Any>): Boolean {
         val editor = edit()
         all.keys.filter(::isSetting).filter { it !in values }.forEach { editor.remove(it) }
         values.forEach { (key, value) ->
@@ -155,6 +156,6 @@ object SettingsTransfer {
                 is Set<*> -> editor.putStringSet(key, value as Set<String>)
             }
         }
-        editor.commit()
+        return editor.commit()
     }
 }
