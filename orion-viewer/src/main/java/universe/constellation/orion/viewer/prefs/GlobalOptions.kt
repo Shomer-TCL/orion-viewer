@@ -225,11 +225,15 @@ class GlobalOptions(
     val longCrop: Int
         get() = getIntFromStringProperty(LONG_CROP_VALUE, 10)
 
+    // Match the two overlap editors: 0–90 percent, default 3.
+    private fun screenOverlap(key: String): Int =
+        getIntFromStringProperty(key, 3).takeIf { it in 0..90 } ?: 3
+
     override val verticalOverlapping: Int
-        get() = getIntFromStringProperty(SCREEN_OVERLAPPING_VERTICAL, 3)
+        get() = screenOverlap(SCREEN_OVERLAPPING_VERTICAL)
 
     override val horizontalOverlapping: Int
-        get() = getIntFromStringProperty(SCREEN_OVERLAPPING_HORIZONTAL, 3)
+        get() = screenOverlap(SCREEN_OVERLAPPING_HORIZONTAL)
 
     val brightness: Int
         get() = getIntFromStringProperty(BRIGHTNESS, 100)
