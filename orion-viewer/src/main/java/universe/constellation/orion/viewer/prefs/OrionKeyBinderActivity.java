@@ -45,14 +45,14 @@ public class OrionKeyBinderActivity extends OrionBaseActivity {
             if (pendingBinding != null) pendingBinding.invalidated = true;
             //Shomer copy: reset goes back to the keypad key map, not to no keys at all
             FlipKeysKt.resetFlipKeys(getOrionApplication().getKeyBindingPrefs());
-            adapter = new KeyListAdapter(this, (Map<String, Integer>) getOrionApplication().getKeyBindingPrefs().getAllProperties());
+            adapter = new KeyListAdapter(this, getOrionApplication().getKeyBindingPrefs().getAllProperties());
             bindedKeys.setAdapter(adapter);
         });
 
         statusText = findViewById(R.id.key_binder_message);
         defaultColor = statusText.getTextColors().getDefaultColor();
         bindedKeys = findViewById(R.id.binded_keys);
-        Map<String, Integer> props = (Map<String, Integer>) getOrionApplication().getKeyBindingPrefs().getAllProperties();
+        Map<String, ?> props = getOrionApplication().getKeyBindingPrefs().getAllProperties();
         adapter = new KeyListAdapter(this, props);
         bindedKeys.setAdapter(adapter);
         bindedKeys.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -291,13 +291,14 @@ public class OrionKeyBinderActivity extends OrionBaseActivity {
 
         public ArrayList<KeyCodeAndAction> values = new ArrayList<>();
 
-        KeyListAdapter(Context context, Map<String, Integer> prefs) {
+        KeyListAdapter(Context context, Map<String, ?> prefs) {
             mInflater = (LayoutInflater)context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
             if (prefs != null) {
-                for (Map.Entry<String, Integer> next : prefs.entrySet()) {
+                for (Map.Entry<String, ?> next : prefs.entrySet()) {
                     String key = next.getKey();
-                    Integer actionCode = next.getValue();
-                    Action action = Action.getAction(actionCode);
+                    Object actionCode = next.getValue();
+                    if (!(actionCode instanceof Integer)) continue;
+                    Action action = Action.getAction((Integer) actionCode);
                     if (action != Action.NONE) {
                         try {
                             boolean isLong = key.endsWith("long");

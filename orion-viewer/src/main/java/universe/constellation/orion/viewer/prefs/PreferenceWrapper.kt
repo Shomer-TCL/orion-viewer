@@ -2,6 +2,13 @@ package universe.constellation.orion.viewer.prefs
 
 import android.content.SharedPreferences
 
+/** Restores can contain a typed value that does not match an action slot. Treat it as absent. */
+internal fun SharedPreferences.readActionSlot(key: String, defaultValue: Int): Int = try {
+    getInt(key, defaultValue)
+} catch (_: ClassCastException) {
+    defaultValue
+}
+
 open class PreferenceWrapper(val prefs: SharedPreferences)  {
 
     fun getIntFromStringProperty(key: String?, defaultValue: Int): Int {
@@ -14,7 +21,7 @@ open class PreferenceWrapper(val prefs: SharedPreferences)  {
         return newIntValue
     }
 
-    fun getInt(key: String, defaultValue: Int): Int {
+    open fun getInt(key: String, defaultValue: Int): Int {
         return prefs.getInt(key, defaultValue)
     }
 

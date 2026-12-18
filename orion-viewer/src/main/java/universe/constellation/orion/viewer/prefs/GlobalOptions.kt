@@ -187,9 +187,9 @@ class GlobalOptions(
 
     fun getActionCode(i: Int, j: Int, isLong: Boolean): Int {
         val key = OrionTapActivity.getKey(i, j, isLong)
-        var code = getInt(key, -1)
+        var code = prefs.readActionSlot(key, -1)
         if (code == -1) {
-            code = getInt(key, OrionTapActivity.getDefaultAction(i, j, isLong))
+            code = prefs.readActionSlot(key, OrionTapActivity.getDefaultAction(i, j, isLong))
         }
         return code
     }

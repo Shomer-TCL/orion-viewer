@@ -62,8 +62,8 @@ class OrionTapActivity : OrionBaseActivity() {
                 val shortText = layout.findViewById<View>(R.id.shortClick) as TextView
                 val longText = layout.findViewById<View>(R.id.longClick) as TextView
 
-                var shortCode = prefs.getInt(getKey(i, j, false), -1)
-                var longCode = prefs.getInt(getKey(i, j, true), -1)
+                var shortCode = prefs.readActionSlot(getKey(i, j, false), -1)
+                var longCode = prefs.readActionSlot(getKey(i, j, true), -1)
                 if (shortCode == -1) {
                     shortCode = getDefaultAction(i, j, false)
                 }
@@ -87,7 +87,7 @@ class OrionTapActivity : OrionBaseActivity() {
         val row = index / 3
         val column = index % 3
         val pref = PreferenceManager.getDefaultSharedPreferences(this)
-        val previous = pref.getInt(getKey(row, column, isLong), -1)
+        val previous = pref.readActionSlot(getKey(row, column, isLong), -1)
         val request = TapEdit(UUID.randomUUID().toString(), index, isLong, previous)
         val picker = Intent(this, ActionListActivity::class.java)
             .putExtra("code", if (previous == -1) getDefaultAction(row, column, isLong) else previous)
@@ -134,7 +134,7 @@ class OrionTapActivity : OrionBaseActivity() {
         if (action.code != code) return
         val key = getKey(request.index / 3, request.index % 3, request.isLong)
         val pref = PreferenceManager.getDefaultSharedPreferences(this)
-        if (pref.getInt(key, -1) != request.originalCode) return
+        if (pref.readActionSlot(key, -1) != request.originalCode) return
         pref.edit().putInt(key, action.code).apply()
         zones[request.index]?.findViewById<TextView>(if (request.isLong) R.id.longClick else R.id.shortClick)
             ?.setText(action.nameRes)
