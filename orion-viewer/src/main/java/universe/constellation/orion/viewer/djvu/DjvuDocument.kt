@@ -251,7 +251,7 @@ class DjvuDocument(
         (if (sign == '$') ref.substring(1) else ref).toIntOrNull()?.let { return (it - 1).coerceIn(0, last) }
         val page = resolvePageByName(docPointer, ref).takeIf { it >= 0 }
             ?: ref.replace(" ", "").takeIf { it != ref }?.let { resolvePageByName(docPointer, it) }
-        log("djvu link `#$ref` resolved to page $page")
+        log("DjVu internal link resolved to page $page")
         return page?.takeIf { it in 0..last }
     }
 

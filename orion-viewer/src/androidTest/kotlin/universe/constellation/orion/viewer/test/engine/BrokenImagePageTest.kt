@@ -37,8 +37,8 @@ class BrokenImagePageTest(private val file: String, private val expectedError: S
             /* Not recognized at all: the message shows the first bytes. */
             arrayOf(BROKEN_JPEG, "unknown image file format (header 00 00 00 00 00 10 4a 46 49 46 00 01)"),
             arrayOf(BROKEN_TIFF, "image is missing strip, tile and jpeg data"),
-            /* A 125-byte tiff claiming 40000x40000 RGB: over mupdf's size limit, the message
-               names the size (patch 0012), so a report tells a huge scan from garbage. */
+            /* A 125-byte tiff claiming 40000x40000 RGB: over mupdf's size limit, the local
+               page error names the size (patch 0012). */
             arrayOf("broken/huge_dimensions.tiff", "image too large (40000x40000, 8 bits x 3 samples)"),
             /* Formats mupdf doesn't decode, under a name it does: named in the message. */
             arrayOf("broken/heic_photo.jpg", "unknown image file format (HEIC)"),
@@ -82,8 +82,11 @@ class BrokenImagePageTest(private val file: String, private val expectedError: S
             assertEquals("One report per broken page: $reports", 1, reports.size)
             val (message, error) = reports.single()
             val extension = file.substringAfterLast('.')
-            assertEquals("Page 1 of a .$extension book can't be loaded", message)
-            assertEquals(expectedError, error.message)
+            assertEquals("Page 1 could not be loaded; format=$extension", message)
+            assertTrue("The public diagnostic keeps an exception type", error.message?.isNotBlank() == true)
+            assertTrue("The public diagnostic omits engine payload", error.message?.contains(expectedError) == false)
+            assertTrue("The public diagnostic keeps code locations", error.stackTrace.isNotEmpty())
+            assertNull(error.cause)
 
             /* A page adapter recreated, as on scrolling back, fails again but isn't reported twice. */
             val again = document.getOrCreatePageAdapter(0)

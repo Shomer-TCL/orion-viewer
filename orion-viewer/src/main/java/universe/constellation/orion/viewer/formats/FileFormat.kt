@@ -115,6 +115,20 @@ enum class FileFormats(val extensions: List<String>, vararg val mimeTypes: Strin
             }
         }
 
+        /** Only format tokens from the app allowlist may enter automatic document reports. */
+        internal fun String?.documentExtensionForDiagnostics(): String? =
+            this?.lowercase(Locale.ROOT)?.takeIf { it in supportedExtensions || it in archiveExtensions }
+
+        private val diagnosticMimeTypes by lazy {
+            supportedMimeTypes.toSet() + archiveMimeTypes + setOf(
+                "application/octet-stream", "<intent/null_data>", "<content/no_extension>",
+                "<file/no_path>", "<file/no_extension>",
+            )
+        }
+
+        internal fun String?.documentMimeForDiagnostics(): String? =
+            this?.lowercase(Locale.ROOT)?.takeIf { it in diagnosticMimeTypes }
+
         fun String?.isExplicit() = !this.isNullOrBlank() && !contains('*')
 
         fun getMimeTypeFromExtension(ext: String): String? {

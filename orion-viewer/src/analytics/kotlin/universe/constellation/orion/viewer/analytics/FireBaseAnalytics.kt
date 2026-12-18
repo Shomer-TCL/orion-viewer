@@ -10,8 +10,11 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.ktx.Firebase
 import universe.constellation.orion.viewer.BuildConfig
 import universe.constellation.orion.viewer.currentTimeMillis
+import universe.constellation.orion.viewer.documentSourceKind
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivityBase
 import universe.constellation.orion.viewer.filemanager.fileExtension
+import universe.constellation.orion.viewer.formats.FileFormats.Companion.documentExtensionForDiagnostics
+import universe.constellation.orion.viewer.formats.FileFormats.Companion.documentMimeForDiagnostics
 import universe.constellation.orion.viewer.formats.FileFormats.Companion.getFileExtFromPath
 import universe.constellation.orion.viewer.formats.FileFormats.Companion.getMimeType
 import universe.constellation.orion.viewer.formats.FileFormats.Companion.isSupportedMimeType
@@ -38,16 +41,15 @@ class FireBaseAnalytics : Analytics() {
         lastTime = System.currentTimeMillis()
 
         logEvent("onNewIntent") {
-            param("scheme", intent.scheme)
+            param("scheme", intent.data.documentSourceKind())
             val mimeType = contentResolver.getMimeType(intent)
-            param("mime_type", mimeType)
+            param("mime_type", mimeType.documentMimeForDiagnostics() ?: "unknown")
             param("isUserIntent", isUserIntent.toString())
             param("version_code", BuildConfig.VERSION_CODE.toLong())
             param("isNewUI", isNewUI.toString())
             param("isSystemFM", intent.getBooleanExtra(OrionFileManagerActivityBase.SYSTEM_FILE_MANAGER, false).toString())
             if (!mimeType.isSupportedMimeType) {
-                param("book_ext", intent.getFileExtFromPath())
-                param("host", intent.data?.host)
+                param("book_ext", intent.getFileExtFromPath().documentExtensionForDiagnostics() ?: "unknown")
             }
         }
     }
@@ -59,7 +61,7 @@ class FireBaseAnalytics : Analytics() {
     override fun bookOpening(file: File, memory: ProcessMemory.Snapshot) {
         key("process_64bit", ProcessMemory.is64Bit)
         key("book_size_mb", file.length() shr 20)
-        key("book_ext", file.name.fileExtension)
+        key("book_ext", file.name.fileExtension.documentExtensionForDiagnostics() ?: "unknown")
         key("engine", "opening")
         memoryKeys(memory)
     }
@@ -70,9 +72,7 @@ class FireBaseAnalytics : Analytics() {
         key("book_vm_growth_mb", vmGrowthMb)
         memoryKeys(memory)
         fileInfo(true) {
-            val hash = file.length().hashCode() + file.name.hashCode()
-            param("book_id", hash.toLong())
-            param("book_ext", file.name.fileExtension)
+            param("book_ext", file.name.fileExtension.documentExtensionForDiagnostics() ?: "unknown")
             param("file_size", file.length())
             param("engine", engine)
             param("cache_limit_mb", cacheLimitMb)

@@ -51,6 +51,8 @@ import universe.constellation.orion.viewer.errorInDebugOr
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.describeFileHeader
 import universe.constellation.orion.viewer.fileTailContains
+import universe.constellation.orion.viewer.formats.FileFormats.Companion.documentExtensionForDiagnostics
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 import universe.constellation.orion.viewer.mupdfLoaded
 import universe.constellation.orion.viewer.prefs.OrionApplication
 import universe.constellation.orion.viewer.shrinkMupdfStore
@@ -89,9 +91,11 @@ class PdfDocument @Throws(Exception::class) constructor(
                                without strips) fails here, and on every retry. The page is marked
                                once and stays blank, instead of throwing again from each caller:
                                rendering, text selection on the UI thread, search, link following. */
-                            log("Can't load page $pageNum", e)
+                            val diagnosticError = e.safeDocumentDiagnostic()
+                            log("Can't load page $pageNum", diagnosticError)
                             loadError = e.message ?: e.javaClass.name
-                            reportNonFatalOnce("Page ${pageNum + 1} of a .${filePath.substringAfterLast('.', "").lowercase()} book can't be loaded", e)
+                            val format = filePath.substringAfterLast('.', "").documentExtensionForDiagnostics() ?: "unknown"
+                            reportNonFatalOnce("Page ${pageNum + 1} could not be loaded; format=$format", diagnosticError)
                         }
                     }
                 }
@@ -188,7 +192,7 @@ class PdfDocument @Throws(Exception::class) constructor(
                 readPageDataForRendering()
                 displayList?.let { getTextInfo(it) }
             } catch (e: Exception) {
-                log("Can't extract text of page $pageNum", e)
+                log("Can't extract text of page $pageNum", e.safeDocumentDiagnostic())
                 null
             }?.also { pageTextBuilder = it }
         }
@@ -226,7 +230,7 @@ class PdfDocument @Throws(Exception::class) constructor(
         val rawLinks = try {
             page.links
         } catch (e: Exception) {
-            log("Can't load links of page ${page.hashCode()}", e)
+            log("Can't load links of page ${page.hashCode()}", e.safeDocumentDiagnostic())
             null
         } ?: return emptyList()
 
@@ -234,7 +238,7 @@ class PdfDocument @Throws(Exception::class) constructor(
             try {
                 toPageLink(link)
             } catch (e: Exception) {
-                log("Broken link $link", e)
+                log("Broken document link", e.safeDocumentDiagnostic())
                 null
             } finally {
                 link.destroy()
