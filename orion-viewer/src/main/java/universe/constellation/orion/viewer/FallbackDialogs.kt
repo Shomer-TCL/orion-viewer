@@ -396,7 +396,8 @@ private fun saveContentInTmpFile(
 
 
 @RequiresApi(Build.VERSION_CODES.KITKAT)
-private fun sendCreateFileRequest(activity: Activity, fileInfo: FileInfo?, readIntent: Intent) {
+private fun sendCreateFileRequest(activity: OrionViewerActivity, fileInfo: FileInfo?, readIntent: Intent) {
+    if (!activity.ownsOpenRequest(readIntent)) return
     val createFileIntent = Intent(Intent.ACTION_CREATE_DOCUMENT)
     createFileIntent.addCategory(Intent.CATEGORY_OPENABLE)
     val mimeType = readIntent.type ?: readIntent.data?.let {
@@ -408,7 +409,7 @@ private fun sendCreateFileRequest(activity: Activity, fileInfo: FileInfo?, readI
     fileInfo?.name?.let {
         createFileIntent.putExtra(Intent.EXTRA_TITLE, it)
     }
-    activity.startActivityForResult(createFileIntent, OrionViewerActivity.SAVE_FILE_RESULT)
+    activity.launchSaveAs(readIntent, createFileIntent)
 }
 
 

@@ -242,12 +242,7 @@ enum class Action(@StringRes val nameRes: Int, @IntegerRes idRes: Int, val group
             activity: OrionViewerActivity,
             parameter: Any?
         ) {
-            val bookmark = Intent(activity.applicationContext, OrionBookmarkActivity::class.java)
-            bookmark.putExtra(OrionBookmarkActivity.BOOK_ID, activity.bookId)
-            activity.startActivityForResult(
-                bookmark,
-                OrionViewerActivity.OPEN_BOOKMARK_ACTIVITY_RESULT
-            )
+            controller?.let { activity.openBookmarkPicker(it) }
         }
     },
 

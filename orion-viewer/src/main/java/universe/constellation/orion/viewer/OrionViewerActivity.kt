@@ -88,6 +88,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private var intentResolution: Job? = null
     private var openGeneration = 0L
     private var activeOpenRequest: Intent? = null
+    private var controllerOpenRequest: Intent? = null
+    private var layoutReadyController: Controller? = null
 
     internal fun ownsOpenRequest(request: Intent): Boolean =
         activeOpenRequest === request && !isFinishing && !isDestroyed
@@ -143,6 +145,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             OptionActions.FULL_SCREEN.doAction(this, flag)
         }
         onOrionCreate(savedInstanceState, R.layout.main_view, !isNewUI)
+        restorePickerRequests(savedInstanceState)
 
         val mainMenuLayout = findViewById<LinearLayout>(R.id.main_menu)
 
@@ -237,6 +240,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         openGeneration++
         activeOpenRequest = intent
+        if (bookmarkRequest?.page != null && bookmarkRequest?.generation != openGeneration) bookmarkRequest = null
         intentResolution?.cancel()
         val uri = intent.data
         if (uri != null) {
@@ -298,6 +302,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 if (openingFileName == filePath) {
                     log("Fast processing")
                     controller!!.restorePosition(this)
+                    controllerOpenRequest = intent
                     return
                 }
             }
@@ -439,6 +444,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 orionApplication.currentBookParameters = lastPageInfo1
 
                 controller = controller1
+                controllerOpenRequest = requestIntent
                 bind(view, controller1)
                 controller1.changeOrinatation(lastPageInfo1.screenOrientation)
 
@@ -1148,47 +1154,145 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         return false
     }
 
+    private class SaveAsRequest(val generation: Long, val uri: Uri)
+    private class BookmarkRequest(
+        val generation: Long, val uri: Uri, val path: String, val size: Long, val bookId: Long,
+        val owner: Controller?, var page: Int? = null,
+    )
+
+    private var saveAsRequest: SaveAsRequest? = null
+    private var bookmarkRequest: BookmarkRequest? = null
+
+    private fun pickerSource(generation: Long, uri: Uri): Intent? =
+        activeOpenRequest?.takeIf { generation == openGeneration && it.data == uri && ownsOpenRequest(it) }
+
+    internal fun launchSaveAs(source: Intent, picker: Intent) {
+        val uri = source.data ?: return
+        if (saveAsRequest != null || !ownsOpenRequest(source)) return
+        saveAsRequest = SaveAsRequest(openGeneration, uri)
+        try {
+            startActivityForResult(picker, SAVE_FILE_RESULT)
+        } catch (e: RuntimeException) {
+            saveAsRequest = null
+            throw e
+        }
+    }
+
+    internal fun openBookmarkPicker(owner: Controller) {
+        val source = activeOpenRequest ?: return
+        val uri = source.data ?: return
+        val info = lastPageInfo ?: return
+        if (bookmarkRequest != null || controller !== owner || controllerOpenRequest !== source ||
+            !ownsOpenRequest(source) || !owner.rootJob.isActive) return
+        val id = bookId
+        bookmarkRequest = BookmarkRequest(openGeneration, uri, owner.document.filePath, info.fileSize, id, owner)
+        val picker = Intent(applicationContext, OrionBookmarkActivity::class.java)
+            .putExtra(OrionBookmarkActivity.BOOK_ID, id)
+        try {
+            startActivityForResult(picker, OPEN_BOOKMARK_ACTIVITY_RESULT)
+        } catch (e: RuntimeException) {
+            bookmarkRequest = null
+            throw e
+        }
+    }
+
+    private fun applyBookmarkPage() {
+        val request = bookmarkRequest ?: return
+        val page = request.page ?: return
+        val source = pickerSource(request.generation, request.uri)
+        if (source == null) {
+            bookmarkRequest = null
+            return
+        }
+        val owner = controller ?: return // Re-creation can deliver a picker result before the reader is ready.
+        if (layoutReadyController !== owner) return
+        val info = lastPageInfo ?: return
+        bookmarkRequest = null
+        if (controllerOpenRequest !== source || !owner.rootJob.isActive ||
+            (request.owner != null && request.owner !== owner) ||
+            owner.document.filePath != request.path || info.fileSize != request.size) return
+        if (page != -1) owner.goToPage(page) else doAction(Action.GOTO)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        saveAsRequest?.let { request ->
+            outState.putBundle("orion.saveAsRequest", Bundle().apply {
+                putString("uri", request.uri.toString())
+                putBoolean("live", pickerSource(request.generation, request.uri) != null)
+            })
+        }
+        bookmarkRequest?.let { request ->
+            outState.putBundle("orion.bookmarkRequest", Bundle().apply {
+                putString("uri", request.uri.toString())
+                putString("path", request.path)
+                putLong("size", request.size)
+                putLong("bookId", request.bookId)
+                putBoolean("live", pickerSource(request.generation, request.uri) != null &&
+                    (request.owner == null || controller === request.owner))
+                request.page?.let { putInt("page", it) }
+            })
+        }
+    }
+
+    private fun restorePickerRequests(state: Bundle?) {
+        fun restoredGeneration(saved: Bundle, uri: Uri): Long =
+            if (saved.getBoolean("live") && intent.data == uri) openGeneration + 1 else -1L
+
+        state?.getBundle("orion.saveAsRequest")?.let { saved ->
+            saved.getString("uri")?.let(Uri::parse)?.let { uri ->
+                saveAsRequest = SaveAsRequest(restoredGeneration(saved, uri), uri)
+            }
+        }
+        state?.getBundle("orion.bookmarkRequest")?.let { saved ->
+            val uri = saved.getString("uri")?.let(Uri::parse) ?: return@let
+            val path = saved.getString("path") ?: return@let
+            val generation = restoredGeneration(saved, uri)
+            val page = if (saved.containsKey("page")) saved.getInt("page") else null
+            if (generation >= 0 || page == null) {
+                bookmarkRequest = BookmarkRequest(
+                    generation, uri, path, saved.getLong("size"), saved.getLong("bookId"), null, page,
+                )
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         log("On activity result requestCode=$requestCode resultCode=$resultCode data=$data originalIntent=$intent")
         when (requestCode) {
             OPEN_BOOKMARK_ACTIVITY_RESULT -> {
-                if (resultCode == Activity.RESULT_OK) {
-                    if (controller != null) {
-                        val page = data!!.getIntExtra(OrionBookmarkActivity.OPEN_PAGE, -1)
-                        if (page != -1) {
-                            controller!!.goToPage(page)
-                        } else {
-                            doAction(Action.GOTO)
-                        }
-                    }
+                val request = bookmarkRequest ?: return
+                if (resultCode != Activity.RESULT_OK || data == null ||
+                    !data.hasExtra(OrionBookmarkActivity.OPEN_PAGE) || !data.hasExtra(OrionBookmarkActivity.BOOK_ID) ||
+                    data.getLongExtra(OrionBookmarkActivity.BOOK_ID, -1L) != request.bookId ||
+                    pickerSource(request.generation, request.uri) == null) {
+                    bookmarkRequest = null
+                    return
                 }
+                request.page = data.getIntExtra(OrionBookmarkActivity.OPEN_PAGE, -1)
+                applyBookmarkPage()
             }
 
             SAVE_FILE_RESULT -> {
-                if (resultCode == Activity.RESULT_OK) {
-                    val inputFileIntentData = intent.data
-                    if (data?.data != null && inputFileIntentData != null) {
-                        analytics.action("saveAs")
-                        saveFileByUri(intent,
-                            inputFileIntentData,
-                            data.data!!,
-                            CoroutineExceptionHandler { _, exception ->
-                                //the source may be withdrawn before the copy starts: that's not a saving failure
-                                val title = if (exception is SourceUnavailableException) R.string.fileopen_source_unavailable else R.string.error_on_file_saving_title
-                                showErrorAndErrorPanel(
-                                    title,
-                                    title,
-                                    intent,
-                                    exception
-                                )
-                            }) {
-                            onNewIntent(data)
-                        }
-                        return
+                val request = saveAsRequest ?: return
+                saveAsRequest = null
+                val source = pickerSource(request.generation, request.uri) ?: return
+                val target = data?.data
+                if (resultCode == Activity.RESULT_OK && data != null && target != null) {
+                    analytics.action("saveAs")
+                    saveFileByUri(source, request.uri, target,
+                        CoroutineExceptionHandler { _, exception ->
+                            // The provider may withdraw the source before the copy starts.
+                            val title = if (exception is SourceUnavailableException) R.string.fileopen_source_unavailable else R.string.error_on_file_saving_title
+                            showErrorAndErrorPanel(title, title, source, exception)
+                        },
+                        shouldDeliver = { pickerSource(request.generation, request.uri) === source }) {
+                        onNewIntent(data)
                     }
+                } else {
+                    processIntentAndCheckPermission(source)
                 }
-                processIntentAndCheckPermission(intent ?: return)
             }
 
             PERMISSION_READ_RESULT -> {
@@ -1331,6 +1435,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             }
             owner.restorePosition(lastPageInfo1)
             owner.pageLayoutManager.updateCacheAndRender()
+            layoutReadyController = owner
+            applyBookmarkPage()
         }
     }
 
@@ -1351,6 +1457,8 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         view.setDimensionAware(null)
         controller?.destroy()
         controller = null
+        controllerOpenRequest = null
+        layoutReadyController = null
         orionApplication.currentBookParameters = null
     }
 
