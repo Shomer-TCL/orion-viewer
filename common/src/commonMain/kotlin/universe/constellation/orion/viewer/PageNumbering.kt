@@ -44,7 +44,11 @@ data class PageNumbering(
     /** Inverse of [label] for a single number. */
     fun parse(text: String): Int? {
         val trimmed = text.trim()
-        return trimmed.toIntOrNull() ?: fromRoman(trimmed)?.let { it + offset }?.takeIf { it < 1 }
+        trimmed.toIntOrNull()?.let { return it }
+        val roman = fromRoman(trimmed) ?: return null
+        val number = roman.toLong() + offset
+        // Roman values are positive, so a result below one still fits Int.
+        return if (number < 1L) number.toInt() else null
     }
 
     companion object {
