@@ -32,20 +32,25 @@ private const val HISTORY_TAB = 1
 private const val DISABLED_ICON_ALPHA = 0.35f
 
 fun showOutline(controller: Controller, activity: OrionViewerActivity) {
+    val request = activity.beginBookOption(controller, requiresForeground = true) ?: return
     controller.runInScope {
         log("obtaining outline...")
         val outline = getOutline()
 
         withContext(Dispatchers.Main) {
+            if (!activity.ownsBookOptionRequest(request)) return@withContext
             log("Show Outline...")
             val hasOutline = !outline.isNullOrEmpty()
             val hasHistory = controller.history.canGoBack || controller.history.canGoForward
             if (!hasOutline && !hasHistory) {
+                activity.clearBookOptionRequest(request)
                 activity.showWarning(R.string.warn_no_outline)
                 return@withContext
             }
 
             val dialog = AppCompatDialog(activity)
+            fun ownsDialog() = activity.ownsBookOption(dialog, controller)
+            var initializing = true
             dialog.supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
             dialog.setContentView(R.layout.outline)
 
@@ -59,6 +64,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
 
             val outlineAdapter = if (hasOutline) {
                 OutlineAdapter(outline!!, controller.currentPage, controller.pageNumbering::sheetLabel) { item ->
+                    if (!ownsDialog()) return@OutlineAdapter
                     try {
                         controller.goToPage(item.page)
                         dialog.dismiss()
@@ -106,6 +112,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                     outline,
                     controller.pageNumbering::sheetLabel
                 ) { entry ->
+                    if (!ownsDialog()) return@HistoryAdapter
                     val current = controller.currentPlace() ?: return@HistoryAdapter
                     val target = when (entry.kind) {
                         HistoryAdapter.Kind.BACK -> controller.history.backTo(entry.index, current)
@@ -124,6 +131,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             tabs.addTab(tabs.newTab().setText(R.string.outline_tab_history), HISTORY_TAB)
             tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
+                    if (!initializing && !ownsDialog()) return
                     when (tab.position) {
                         OUTLINE_TAB -> showOutlineTab()
                         HISTORY_TAB -> showHistoryTab(createHistoryAdapter())
@@ -141,7 +149,8 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             }
 
             dialog.setCanceledOnTouchOutside(true)
-            dialog.show()
+            initializing = false
+            if (!activity.publishBookOption(request, dialog)) return@withContext
 
             /* The whole screen: a fixed size keeps the dialog from jumping between the long
              * outline and a short history on tab switches, and a narrower one wraps long or deeply
@@ -153,11 +162,14 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             list.markFocusedRow()
             ok.bindTo(list)
             fun focusRow(position: Int) {
+                if (!ownsDialog()) return
                 val manager = list.layoutManager as LinearLayoutManager
                 val target = if (position >= 0) position else manager.findFirstVisibleItemPosition()
                 if (target < 0) return
                 val row = manager.findViewByPosition(target)
-                if (row != null) row.requestFocus() else list.post { manager.findViewByPosition(target)?.requestFocus() }
+                if (row != null) row.requestFocus() else list.post {
+                    if (ownsDialog()) manager.findViewByPosition(target)?.requestFocus()
+                }
             }
             dialog.setOnKeyListener { _, keyCode, event ->
                 val inList = list.focusedChild != null
@@ -191,8 +203,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                             owner.registerAdapterDataObserver(updates)
                             OkHold.Target(
                                 stillOwns = {
-                                    dialog.isShowing && activity.controller === controller &&
-                                        !activity.isFinishing && !activity.isDestroyed &&
+                                    ownsDialog() &&
                                         list.hasWindowFocus() && list.focusedChild === row &&
                                         list.adapter === owner && tabs.selectedTabPosition == tab &&
                                         list.getChildViewHolder(row) === holder &&
@@ -209,6 +220,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                 }
             }
             list.post {
+                if (!ownsDialog()) return@post
                 focusRow(
                     if (list.adapter === outlineAdapter) outlineAdapter?.initialPosition ?: -1
                     else (list.adapter as? HistoryAdapter)?.currentPosition ?: -1
@@ -216,6 +228,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             }
 
             expandAll.setOnClickListener {
+                if (!ownsDialog()) return@setOnClickListener
                 val adapter = outlineAdapter ?: return@setOnClickListener
                 if (toolbarExpanded) {
                     adapter.collapseAll()

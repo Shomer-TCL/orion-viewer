@@ -545,6 +545,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     public override fun onPause() {
         log("Orion: onPause")
         viewerPress = null
+        pendingBookOption = null
         _isResumed = false
         super.onPause()
         controller?.let {
@@ -642,17 +643,31 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         //what the dialog opened with, for the revert button
         val initialZoom = owner.zoom10000Factor
-        fun preview() {
-            if (!ownsBookOption(this, owner)) return
+        fun preview(): Boolean {
+            if (!ownsBookOption(this, owner)) return false
             val index = spinner.selectedItemPosition
-            owner.changeZoom(if (index == 0) (java.lang.Float.parseFloat(zoomValueAsText.text.toString()) * 100).toInt() else -1 * (index - 1))
+            if (index < 0) return false
+            val zoom = if (index == 0) {
+                val scaled = zoomValueAsText.text.toString().trim().toFloatOrNull()?.times(100f)
+                // Zero and negatives are reserved for fit modes; don't saturate an overflowing input.
+                if (scaled == null || !scaled.isFinite() || scaled < 1f || scaled >= Int.MAX_VALUE.toFloat()) {
+                    zoomValueAsText.error = getString(R.string.msg_invalid_zoom_percentage)
+                    zoomValueAsText.requestFocus()
+                    return false
+                }
+                scaled.toInt()
+            } else {
+                -(index - 1)
+            }
+            zoomValueAsText.error = null
+            owner.changeZoom(zoom)
+            return true
         }
         initOptionDialogPanel(
             apply = {
-                preview()
-                dismiss()
+                if (preview()) dismiss()
             },
-            preview = ::preview,
+            preview = { preview() },
             revert = {
                 if (ownsBookOption(this, owner)) {
                     owner.changeZoom(initialZoom)
@@ -664,6 +679,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         spinner.adapter = MyArrayAdapter(context)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>, view: View, position: Int, id: Long) {
+                zoomValueAsText.error = null
                 val disableChangeButtons = position != 0
 
                 if (disableChangeButtons) {
@@ -990,14 +1006,45 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         return true
     }
 
+    internal class BookOptionRequest(val owner: Controller, val requiresForeground: Boolean)
+
+    private var pendingBookOption: BookOptionRequest? = null
     private var activeBookOption: AppCompatDialog? = null
 
-    internal fun ownsBookOption(dialog: AppCompatDialog, owner: Controller): Boolean =
-        activeBookOption === dialog && dialog.isShowing && controller === owner && owner.rootJob.isActive &&
+    private fun liveBookOptionOwner(owner: Controller): Boolean =
+        controller === owner && owner.rootJob.isActive &&
             !isFinishing && (Build.VERSION.SDK_INT < 17 || !isDestroyed)
+
+    internal fun beginBookOption(owner: Controller, requiresForeground: Boolean = false): BookOptionRequest? {
+        if (!liveBookOptionOwner(owner) || (requiresForeground && !_isResumed)) return null
+        return BookOptionRequest(owner, requiresForeground).also { pendingBookOption = it }
+    }
+
+    internal fun ownsBookOptionRequest(request: BookOptionRequest): Boolean =
+        pendingBookOption === request && liveBookOptionOwner(request.owner) &&
+            (!request.requiresForeground || _isResumed)
+
+    internal fun clearBookOptionRequest(request: BookOptionRequest) {
+        if (pendingBookOption === request) pendingBookOption = null
+    }
+
+    internal fun publishBookOption(request: BookOptionRequest, dialog: AppCompatDialog): Boolean {
+        if (!ownsBookOptionRequest(request)) return false
+        closeBookOption()
+        activeBookOption = dialog
+        dialog.setOnDismissListener {
+            if (activeBookOption === dialog) activeBookOption = null
+        }
+        dialog.show()
+        return true
+    }
+
+    internal fun ownsBookOption(dialog: AppCompatDialog, owner: Controller): Boolean =
+        _isResumed && activeBookOption === dialog && dialog.isShowing && liveBookOptionOwner(owner)
 
     private fun closeBookOption() {
         val previous = activeBookOption
+        pendingBookOption = null
         activeBookOption = null
         previous?.dismiss()
     }
@@ -1158,9 +1205,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             return
         }
         if (screenId != -1) {
+            val request = beginBookOption(owner) ?: return
             val page = owner.currentPage
             val bookInfo = lastPageInfo
-            val dialog = createOptionDialog(screenId, owner, page, bookInfo) ?: return
+            val dialog = createOptionDialog(screenId, owner, page, bookInfo) ?: run {
+                clearBookOptionRequest(request)
+                return
+            }
 
             if (action === Action.ADD_BOOKMARK) {
                 val parameterText = parameter as String?
@@ -1175,12 +1226,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 (dialog.findMyViewById(R.id.add_bookmark_text) as EditText).setText(if (notOverride) newText else parameterText)
             }
 
-            closeBookOption()
-            activeBookOption = dialog
-            dialog.setOnDismissListener {
-                if (activeBookOption === dialog) activeBookOption = null
-            }
-            dialog.show()
+            publishBookOption(request, dialog)
         }
     }
 

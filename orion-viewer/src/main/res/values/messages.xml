@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="msg_invalid_zoom_percentage">Enter a positive zoom percentage.</string>
     <string name="warn_msg_no_dictionary">Dictionary not found</string>
     <string name="ex_msg_operation_failed">Operation failed</string>
 
