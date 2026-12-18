@@ -70,9 +70,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
     private var bookId: Long = -1L
     private var pendingPicker: ImportPicker? = null
     private var activePreview: ImportPreview? = null
-
-    private val pageNumbering: PageNumbering
-        get() = origin.numbering
+    private var bookmarkEditor: AlertDialog? = null
 
     @SuppressLint("MissingSuperCall")
     public override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,6 +104,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        closeBookmarkEditor()
         closePreview()
         origin = BookOrigin(
             intent.getLongExtra(BOOK_ID, -1L),
@@ -125,6 +124,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
     }
 
     override fun onDestroy() {
+        closeBookmarkEditor()
         closePreview()
         super.onDestroy()
     }
@@ -136,7 +136,15 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         updateView(bookId)
     }
 
+    private fun closeBookmarkEditor() {
+        val previous = bookmarkEditor
+        bookmarkEditor = null
+        previous?.dismiss()
+    }
+
     private fun updateView(bookId: Long) {
+        closeBookmarkEditor()
+        val expectedOrigin = origin
         val accessor = orionApplication.getBookmarkAccessor()
         val bookmarks = accessor.selectBookmarks(bookId)
         val view = findViewById<ListView>(R.id.bookmarks)
@@ -144,15 +152,17 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val convertView = super.getView(position, convertView, parent)
 
-                val bookmark = getItem(position)
+                val item = getItem(position) ?: return convertView
                 val page = convertView.findViewById<View>(R.id.bookmark_entry_page) as TextView
-                page.text = if (bookmark!!.page == -1) "*" else pageNumbering.sheetLabel(bookmark.page)
+                page.text = if (item.page == -1) "*" else expectedOrigin.numbering.sheetLabel(item.page)
 
                 val edit = convertView.findViewById<View>(R.id.bookmark_edit_entry) as ImageView
-                //if (edit != null)
+                fun ownsRow(): Boolean = !isFinishing && !isDestroyed && origin === expectedOrigin &&
+                        this@OrionBookmarkActivity.bookId == bookId && view.adapter === this &&
+                        position in 1 until count && getItem(position) === item
                 edit.setOnClickListener {
-                    if (position != 0) {
-                        val item = getItem(position)!!
+                    if (ownsRow()) {
+                        closeBookmarkEditor()
 
                         val builder = createThemedAlertBuilder().setIcon(R.drawable.edit_item)
 
@@ -161,7 +171,8 @@ class OrionBookmarkActivity : OrionBaseActivity() {
                         editText.setText(item.text)
                         builder.setView(editText)
 
-                        builder.setPositiveButton("Save") { dialog, which ->
+                        builder.setPositiveButton("Save") { dialog, _ ->
+                            if (bookmarkEditor !== dialog || !ownsRow()) return@setPositiveButton
                             if (editText.text.isEmpty()) {
                                 this@OrionBookmarkActivity.showAlert("Warning", "Coudn't save empty bookmark")
                             } else {
@@ -174,12 +185,18 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
                         builder.setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
 
-                        builder.setNeutralButton("Delete") { _, _ ->
+                        builder.setNeutralButton("Delete") { dialog, _ ->
+                            if (bookmarkEditor !== dialog || !ownsRow()) return@setNeutralButton
                             orionApplication.getBookmarkAccessor().deleteBookmark(item.id.toLong())
                             updateView(bookId)
                         }
 
-                        builder.create().show()
+                        val dialog = builder.create()
+                        bookmarkEditor = dialog
+                        dialog.setOnDismissListener {
+                            if (bookmarkEditor === dialog) bookmarkEditor = null
+                        }
+                        dialog.show()
                     }
                 }
                 return convertView
