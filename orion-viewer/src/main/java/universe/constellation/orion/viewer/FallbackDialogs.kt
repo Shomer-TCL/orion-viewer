@@ -257,6 +257,7 @@ open class FallbackDialogs {
             },
             afterCopy: () -> Unit = {},
             shouldDeliver: () -> Boolean = { true },
+            onFinished: () -> Unit = {},
             callbackAction: () -> Unit
         ) {
             val res = this.orionApplication.idlingRes
@@ -266,13 +267,19 @@ open class FallbackDialogs {
                 if (shouldDeliver()) handler.handleException(context, exception)
             }) {
                 if (!shouldDeliver()) {
-                    res.free()
+                    try {
+                        onFinished()
+                    } finally {
+                        res.free()
+                    }
                     return@launch
                 }
-                val progressBar = ProgressDialog(this@saveFileByUri)
-                progressBar.isIndeterminate = true
+                var progressBar: ProgressDialog? = null
                 try {
-                    progressBar.show()
+                    val progress = ProgressDialog(this@saveFileByUri)
+                    progressBar = progress
+                    progress.isIndeterminate = true
+                    progress.show()
                     withContext(Dispatchers.IO) {
                         (openSource(originalContentUri)?.use { input ->
                             contentResolver.openOutputStream(targetFileUri)?.use { output ->
@@ -283,8 +290,15 @@ open class FallbackDialogs {
                     }
                     if (shouldDeliver()) callbackAction()
                 } finally {
-                    progressBar.dismiss()
-                    res.free()
+                    try {
+                        progressBar?.dismiss()
+                    } finally {
+                        try {
+                            onFinished()
+                        } finally {
+                            res.free()
+                        }
+                    }
                 }
             }
         }
@@ -340,13 +354,24 @@ private fun saveContentInTmpFile(
         return
     }
 
-    val toFile = activity.createTmpFile(fileInfo, extension)
-
+    val stage = try {
+        activity.createContentCopyStage()
+    } catch (e: IOException) {
+        dialog.dismiss()
+        myActivity.showErrorReportDialog(
+            R.string.error_on_file_saving_title, R.string.error_on_file_saving_title,
+            intent, "", e,
+        )
+        return
+    }
+    var published: File? = null
     myActivity.saveFileByUri(
-        intent, uri, toFile.toUri(),
-        afterCopy = { myActivity.onTmpCopyComplete(toFile, fileInfo) },
+        intent, uri, stage.toUri(),
+        afterCopy = { published = myActivity.publishContentCopy(stage, fileInfo, extension) },
         shouldDeliver = { myActivity.ownsOpenRequest(intent) },
+        onFinished = { runCatching { stage.delete() } },
     ) {
+        val toFile = published ?: return@saveFileByUri
         dialog.dismiss()
         myActivity.onNewIntentInternal(
             Intent(Intent.ACTION_VIEW).apply {

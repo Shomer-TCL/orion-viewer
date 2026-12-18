@@ -43,6 +43,7 @@ fun FileInfo.canHaveStableCopy(): Boolean = size != 0L && !name.isNullOrBlank() 
 private fun FileInfo.stamp(): String = "$size ${lastModified ?: "unknown"}"
 
 /** The copy of [fileInfo] made earlier, if it's complete and the source hasn't changed since. */
+@Synchronized
 fun Context.getValidTmpCopy(fileInfo: FileInfo): File? {
     if (!fileInfo.canHaveStableCopy()) return null
     val folder = copyFolderFor(fileInfo)
@@ -78,7 +79,28 @@ internal fun Context.createTmpFile(fileInfo: FileInfo?, extension: String): File
     return File.createTempFile(if (prefix.length < 3) "tmp$prefix" else prefix, ".$extension", fileFolder)
 }
 
+/** Scratch is outside the managed cache tree so trim cannot delete an in-flight copy. */
+internal fun Context.createContentCopyStage(): File = File.createTempFile("orion-copy-", ".part", cacheDir)
+
+/** Publish fully closed input, rather than truncating the cache path during provider I/O. */
+@Synchronized
+internal fun Context.publishContentCopy(stage: File, fileInfo: FileInfo?, extension: String): File {
+    val stable = fileInfo?.canHaveStableCopy() == true
+    val expectedLength = fileInfo?.size ?: 0L
+    if (stable && expectedLength > 0 && stage.length() != expectedLength) {
+        throw java.io.IOException("The copied document size did not match the source")
+    }
+    val target = createTmpFile(fileInfo, extension)
+    if (!stage.renameTo(target)) {
+        if (!stable) target.delete() // only the newly reserved empty path
+        throw java.io.IOException("Couldn't publish the temporary copy")
+    }
+    onTmpCopyComplete(target, fileInfo)
+    return target
+}
+
 /** Called on a worker thread once [copy] of [fileInfo] is complete: stamps it and trims the others. */
+@Synchronized
 internal fun Context.onTmpCopyComplete(copy: File, fileInfo: FileInfo?) {
     val folder = copy.parentFile
     if (fileInfo?.canHaveStableCopy() == true && folder == copyFolderFor(fileInfo)) {
@@ -92,6 +114,7 @@ internal fun Context.onTmpCopyComplete(copy: File, fileInfo: FileInfo?) {
  * (the copy just made, the book about to open) is never removed. A copy is a folder under an
  * authority; loose files and folders of older layouts are removed the same way.
  */
+@Synchronized
 internal fun Context.trimContentCopies(keep: File?, limitBytes: Long = CONTENT_COPIES_LIMIT_BYTES) {
     val entries = cacheContentFolder().listFiles().orEmpty().flatMap { authority ->
         if (authority.isDirectory) authority.listFiles().orEmpty().toList() else listOf(authority)
