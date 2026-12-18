@@ -324,17 +324,42 @@ class OrionBookmarkActivity : OrionBaseActivity() {
             var shown = false
             try {
                 val books = withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) throw IOException("Bookmark input made no progress")
-                            snapshot.write(buffer, 0, count)
+                    contentResolver.openInputStream(uri)?.use { source ->
+                        val context = currentCoroutineContext()
+                        val stagedInput = object : InputStream() {
+                            private val oneByte = ByteArray(1)
+                            private var reachedEof = false
+
+                            override fun read(): Int =
+                                if (read(oneByte, 0, 1) < 0) -1 else oneByte[0].toInt() and 0xff
+
+                            override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+                                if (count == 0) return 0
+                                context.ensureActive()
+                                if (reachedEof) return -1
+                                val read = source.read(buffer, offset, count)
+                                if (read < 0) {
+                                    reachedEof = true
+                                    return -1
+                                }
+                                if (read == 0) throw IOException("Bookmark input made no progress")
+                                context.ensureActive()
+                                snapshot.write(buffer, offset, read)
+                                return read
+                            }
+
+                            // The enclosing use owns the provider; the preview owns the snapshot.
+                            override fun close() = Unit
                         }
+                        val parsed = listBooks(stagedInput)
+                        // The reader may read ahead or stop before the provider reaches EOF.
+                        // Bytes delivered to it are already staged; drain only the unread source.
+                        val rest = ByteArray(8192)
+                        while (stagedInput.read(rest) != -1) {
+                            // The staging stream copies each read before returning it.
+                        }
+                        parsed
                     } ?: throw FileNotFoundException("No content for selected bookmark file")
-                    listBooks(snapshot)
                 }
                 if (!ownsPreview(preview)) return@launch
                 if (books.isEmpty()) {
@@ -445,10 +470,9 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         override fun close() = Unit
     }
 
-    private suspend fun listBooks(snapshot: RandomAccessFile): MutableList<BookNameAndSize> {
+    private suspend fun listBooks(input: InputStream): MutableList<BookNameAndSize> {
         val bookNames = ArrayList<BookNameAndSize>()
-        snapshot.seek(0)
-        InputStreamReader(snapshotInput(snapshot)).use { reader ->
+        InputStreamReader(input).use { reader ->
             val xpp = XmlPullParserFactory.newInstance().newPullParser()
             xpp.setInput(reader)
             var eventType = xpp.eventType
