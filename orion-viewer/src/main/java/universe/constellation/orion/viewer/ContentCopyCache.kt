@@ -66,7 +66,12 @@ private fun Context.copyFolderFor(fileInfo: FileInfo?): File {
 private fun uriKey(uri: Uri): String =
     sha1Hex(uri.buildUpon().clearQuery().fragment(null).build().toString()).take(16)
 
-fun FileInfo.canHaveStableCopy(): Boolean = size != 0L && !name.isNullOrBlank() && uri.isContentUri
+fun FileInfo.canHaveStableCopy(): Boolean {
+    val displayName = name
+    if (size == 0L || displayName.isNullOrBlank() || !uri.isContentUri) return false
+    // The stable payload and its stamp must be distinct regular children of the cache entry.
+    return displayName != STAMP && displayName != "." && displayName != ".."
+}
 
 private fun FileInfo.stamp(): String = "$size ${lastModified ?: "unknown"}"
 
