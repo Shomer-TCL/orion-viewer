@@ -81,10 +81,11 @@ class PageMapView @JvmOverloads constructor(
         } else {
             MeasureSpec.getSize(heightMeasureSpec)
         }
-        val frameHeight = height - paddingTop - paddingBottom
+        val frameHeight = (height - paddingTop - paddingBottom).coerceAtLeast(0)
         //very wide or very tall pages stay a readable shape
         val frameWidth = (frameHeight * aspect.coerceIn(0.4f, 2.5f)).toInt()
-        setMeasuredDimension(frameWidth + paddingLeft + paddingRight, height)
+        val desiredWidth = frameWidth + paddingLeft + paddingRight
+        setMeasuredDimension(resolveSize(desiredWidth, widthMeasureSpec), height)
     }
 
     override fun onDraw(canvas: Canvas) {
