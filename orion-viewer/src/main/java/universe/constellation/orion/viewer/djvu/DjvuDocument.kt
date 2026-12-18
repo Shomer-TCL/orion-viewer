@@ -17,6 +17,7 @@ import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.describeFileHeader
 import universe.constellation.orion.viewer.pdf.DocInfo
 import universe.constellation.orion.viewer.traceTiming
+import java.nio.CharBuffer
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -294,8 +295,18 @@ class DjvuDocument(
         @JvmStatic @Synchronized
         external fun initNative()
 
+        @JvmStatic
+        fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long {
+            require('\u0000' !in filename) { "Invalid DjVu filename" }
+            // JNI's GetStringUTFChars uses modified UTF-8; DjVuLibre expects standard UTF-8.
+            val encoded = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(filename))
+            val terminated = ByteArray(encoded.remaining() + 1)
+            encoded.get(terminated, 0, terminated.size - 1)
+            return openFileUtf8(terminated, context, info, useCache)
+        }
+
         @JvmStatic @Synchronized
-        external fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long
+        private external fun openFileUtf8(filename: ByteArray, context: Long, info: DocInfo, useCache: Boolean): Long
 
         @JvmStatic @Synchronized
         external fun getPageInternal(context: Long, doc: Long, pageNum: Int): Long

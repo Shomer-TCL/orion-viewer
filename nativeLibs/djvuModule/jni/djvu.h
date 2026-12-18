@@ -13,8 +13,13 @@ extern JNIEXPORT void JNICALL JNI_FN(DjvuDocument_trimCache)(JNIEnv *env, jclass
 
 JNIEXPORT jlong JNICALL JNI_FN(DjvuDocument_initContext)(JNIEnv *env, jclass type, jlong cacheLimit);
 
+#ifdef ORION_FOR_ANDROID
+extern JNIEXPORT jlong JNICALL
+JNI_FN(DjvuDocument_openFileUtf8)(JNIEnv *env, jclass type, jbyteArray jfileName, jlong contextl, DocInfo docInfo, jboolean useCache);
+#else
 extern JNIEXPORT jlong JNICALL
 JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong contextl, DocInfo docInfo, jboolean useCache);
+#endif
 
 extern JNIEXPORT void JNICALL JNI_FN(DjvuDocument_destroy)(JNIEnv *env, jclass type, jlong context, jlong doc);
 

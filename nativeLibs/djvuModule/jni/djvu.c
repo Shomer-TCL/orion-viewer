@@ -148,13 +148,26 @@ JNI_FN(DjvuDocument_trimCache)(JNIEnv *env, jclass type, jlong contextl, jint ke
     ddjvu_cache_set_size(context, limit);
 }
 
+#ifdef ORION_FOR_ANDROID
+JNIEXPORT jlong JNICALL
+JNI_FN(DjvuDocument_openFileUtf8)(JNIEnv *env, jclass type, jbyteArray jfileName, jlong contextl, DocInfo docInfo, jboolean useCache) {
+#else
 JNIEXPORT jlong JNICALL
 JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong contextl, DocInfo docInfo, jboolean useCache) {
+#endif
     ddjvu_context_t *context = (ddjvu_context_t *) contextl;
 
 #ifdef ORION_FOR_ANDROID
-    const char *fileName = (*env)->GetStringUTFChars(env, jfileName, NULL);
-    if (fileName == NULL) return 0;
+    if (jfileName == NULL) return 0;
+    const jsize length = (*env)->GetArrayLength(env, jfileName);
+    if (length < 1) return 0;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, jfileName, NULL);
+    if (bytes == NULL) return 0;
+    const char *fileName = (const char *) bytes;
+    if (bytes[length - 1] != 0 || memchr(bytes, 0, (size_t) (length - 1)) != NULL) {
+        (*env)->ReleaseByteArrayElements(env, jfileName, bytes, JNI_ABORT);
+        return 0;
+    }
 #else
     const char *fileName = jfileName;
 #endif
@@ -163,7 +176,7 @@ JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong
     ddjvu_document_t *doc = ddjvu_document_create_by_filename_utf8(context, fileName, useCache ? 1 : 0);
 #ifdef ORION_FOR_ANDROID
     /* DjVuLibre created its own GURL from the filename before returning. */
-    (*env)->ReleaseStringUTFChars(env, jfileName, fileName);
+    (*env)->ReleaseByteArrayElements(env, jfileName, bytes, JNI_ABORT);
 #endif
     LOGI("Start decoding document: %p", doc);
 
