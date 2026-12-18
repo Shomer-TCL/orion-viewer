@@ -56,7 +56,7 @@ int handle_ddjvu_messages_or_record_error(JNIEnv *env, ddjvu_context_t *ctx, int
         switch(msg->m_any.tag)
         {
             case DDJVU_ERROR:
-                LOGE("error: %s", msg->m_error.message);
+                LOGE("DjVu decoder reported an error");
                 if (throw && !(*env)->ExceptionCheck(env)) {
                     record_error_from_message(env, msg);
                 }
@@ -158,7 +158,7 @@ JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong
     const char *fileName = jfileName;
 #endif
 
-    LOGI("Opening document: %s", fileName);
+    LOGI("Opening DjVu document");
     ddjvu_document_t *doc = ddjvu_document_create_by_filename_utf8(context, fileName, useCache ? 1 : 0);
     LOGI("Start decoding document: %p", doc);
 
@@ -417,7 +417,7 @@ int buildTOC(ddjvu_document_t *doc, miniexp_t expr, list *myList, jint level, JN
             }
 
             if (pageno < 0) {
-                LOGI("Page %s", page);
+                LOGI("DjVu outline target could not be resolved");
             }
 
             if (name == NULL) { return -1; }
