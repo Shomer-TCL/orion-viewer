@@ -298,6 +298,9 @@ class DjvuDocument(
         external fun initNative()
 
         @JvmStatic
+        private fun decodeDocumentUtf8(bytes: ByteArray): String = String(bytes, Charsets.UTF_8)
+
+        @JvmStatic
         fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long {
             require('\u0000' !in filename) { "Invalid DjVu filename" }
             return openFileUtf8(toUtf8CString(filename), context, info, useCache)
