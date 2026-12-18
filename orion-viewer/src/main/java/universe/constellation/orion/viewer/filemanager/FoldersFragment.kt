@@ -128,8 +128,11 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
                 if (refreshOwner === owner) progress.visibility = View.VISIBLE
             }
             try {
-                adapter.changeFolderAsync(file)
-                if (refreshOwner === owner) path.text = adapter.currentFolder.absolutePath
+                val readable = adapter.changeFolderAsync(file)
+                if (refreshOwner === owner && readable != null) {
+                    val folderPath = adapter.currentFolder.absolutePath
+                    path.text = if (readable) folderPath else path.context.getString(R.string.file_manager_folder_unavailable, folderPath)
+                }
             } finally {
                 enableProgress.cancel()
                 if (refreshOwner === owner) progress.visibility = View.GONE
