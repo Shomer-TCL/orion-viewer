@@ -585,6 +585,14 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         }
     }
 
+    /** Opens a replacement restore page at its normal forward-reading start. */
+    internal fun renderPageAtStart(pageNum: Int, isTapNavigation: Boolean): PageView? =
+        renderPageAt(pageNum, 0, 0, isTapNavigation) { page, info ->
+            val start = page.layoutInfo.deepCopy()
+            controller.layoutStrategy.reset(start, info, forward = true)
+            scrollLaidOutPageTo(page, -start.x.offset, -start.y.offset, isTapNavigation)
+        }
+
     /**
      * Moves an already laid out page so that its viewport lands at (x, y). Valid only once the
      * page size is known, i.e. from the [renderPageAt] doScroll callback: the move is a delta

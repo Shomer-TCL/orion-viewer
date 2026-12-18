@@ -244,8 +244,14 @@ class Controller(
 
     /** Reopens the document where it was closed: the saved pixel offsets and page mode are used as is. */
     fun restorePosition(info: LastPageInfo): PageView? {
+        val count = pageCount
+        if (count <= 0) return null
+        val restoredPage = info.pageNumber.coerceIn(0, count - 1)
+        if (restoredPage != info.pageNumber) {
+            return pageLayoutManager.renderPageAtStart(restoredPage, info.isSinglePageMode)
+        }
         log("Controller restorePosition " + info.pageNumber + ": " + info.newOffsetX + " " + info.newOffsetY)
-        return pageLayoutManager.renderPageAt(info.pageNumber, -info.newOffsetX, -info.newOffsetY, info.isSinglePageMode)
+        return pageLayoutManager.renderPageAt(restoredPage, -info.newOffsetX, -info.newOffsetY, info.isSinglePageMode)
     }
 
     fun navigateBack(): Boolean = navigateHistory { history.back(it) }
