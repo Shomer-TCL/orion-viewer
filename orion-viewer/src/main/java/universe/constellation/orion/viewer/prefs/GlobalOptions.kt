@@ -223,7 +223,7 @@ class GlobalOptions(
         get() = readBooleanOption(EINK_OPTIMIZATION, false)
 
     val longCrop: Int
-        get() = getIntFromStringProperty(LONG_CROP_VALUE, 10)
+        get() = getIntFromStringProperty(LONG_CROP_VALUE, 10).takeIf { it in 0..40 } ?: 10
 
     // Match the two overlap editors: 0–90 percent, default 3.
     private fun screenOverlap(key: String): Int =
