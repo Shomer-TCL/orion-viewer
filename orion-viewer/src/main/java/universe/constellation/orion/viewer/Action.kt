@@ -21,7 +21,6 @@ import universe.constellation.orion.viewer.formats.FileFormats
 import universe.constellation.orion.viewer.outline.showOutline
 import universe.constellation.orion.viewer.prefs.GlobalOptions
 import universe.constellation.orion.viewer.prefs.OrionApplication.Companion.instance
-import universe.constellation.orion.viewer.prefs.OrionBookPreferencesActivityX
 import universe.constellation.orion.viewer.prefs.OrionPreferenceActivityX
 import universe.constellation.orion.viewer.util.ColorUtil.getColorMode
 import java.io.File
@@ -286,8 +285,7 @@ enum class Action(@StringRes val nameRes: Int, @IntegerRes idRes: Int, val group
 
     BOOK_OPTIONS(R.string.action_book_options, R.integer.action_book_options, ActionGroup.BOOK) {
         override fun doAction(activity: OrionBaseActivity) {
-            val intent = Intent(activity, OrionBookPreferencesActivityX::class.java)
-            activity.startActivity(intent)
+            (activity as? OrionViewerActivity)?.openBookPreferences()
         }
     },
 

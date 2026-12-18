@@ -2,6 +2,7 @@ package universe.constellation.orion.viewer.prefs
 
 import android.content.Context
 import androidx.preference.PreferenceDataStore
+import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.LastPageInfo
 
 enum class BookPreferenceKeyX(
@@ -28,30 +29,52 @@ enum class BookPreferenceKeyX(
     }
 }
 
-fun createDataStore(context: Context): PreferenceDataStore {
+internal class BookOptionsOwner(
+    val token: String,
+    val controller: Controller,
+    val info: LastPageInfo,
+    private val isLive: (BookOptionsOwner) -> Boolean,
+) {
+    fun isCurrent(): Boolean = isLive(this)
+}
+
+fun createDataStore(context: Context): PreferenceDataStore = createBookStore(context, null)
+
+internal fun createOwnedBookDataStore(
+    context: Context,
+    owner: () -> BookOptionsOwner?,
+): PreferenceDataStore = createBookStore(context, owner)
+
+private fun createBookStore(context: Context, scoped: (() -> BookOptionsOwner?)?): PreferenceDataStore {
+    val app = context.applicationContext as OrionApplication
     return object : PreferenceDataStore() {
         private fun getKeyProcessor(key: String) =
             BookPreferenceKeyX.key2Operation[key] ?: error("Please define key for $key")
 
         private fun persist(key: String, value: String?) {
             val prefKey = getKeyProcessor(key)
-            OrionPreferenceUtil.persistValue(
-                context.applicationContext as OrionApplication, prefKey.bookKey, value
-            )
+            if (scoped == null) {
+                OrionPreferenceUtil.persistValue(app, prefKey.bookKey, value)
+            } else {
+                val owner = scoped()?.takeIf { it.isCurrent() } ?: return
+                OrionPreferenceUtil.persistBookValue(owner.info, prefKey.bookKey, value) { written ->
+                    if (owner.isCurrent()) app.processOwnedBookOptionChange(owner.controller, prefKey.bookKey, written)
+                }
+            }
         }
 
         private fun get(key: String, defaultValue: String?): String? {
             val prefKey = getKeyProcessor(key)
-            return OrionPreferenceUtil.getPersistedString(
-                prefKey.bookKey, defaultValue, context.applicationContext as OrionApplication
-            )
+            if (scoped == null) return OrionPreferenceUtil.getPersistedString(prefKey.bookKey, defaultValue, app)
+            val owner = scoped()?.takeIf { it.isCurrent() } ?: return defaultValue
+            return OrionPreferenceUtil.getBookString(prefKey.bookKey, defaultValue, owner.info)
         }
 
         private fun get(key: String, defaultValue: Int): Int {
             val prefKey = getKeyProcessor(key)
-            return OrionPreferenceUtil.getPersistedInt(
-                prefKey.bookKey, defaultValue, context.applicationContext as OrionApplication
-            )
+            if (scoped == null) return OrionPreferenceUtil.getPersistedInt(prefKey.bookKey, defaultValue, app)
+            val owner = scoped()?.takeIf { it.isCurrent() } ?: return defaultValue
+            return OrionPreferenceUtil.getBookInt(prefKey.bookKey, defaultValue, owner.info)
         }
 
         override fun putString(key: String, value: String?) {

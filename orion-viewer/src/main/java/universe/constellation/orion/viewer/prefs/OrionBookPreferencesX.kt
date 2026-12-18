@@ -19,9 +19,29 @@ import universe.constellation.orion.viewer.prefs.GlobalOptions.Companion.DEFAULT
 
 
 class OrionBookPreferencesActivityX : OrionBaseActivity() {
+    private val ownerToken by lazy { intent.getStringExtra(BOOK_OPTIONS_TOKEN) }
+
+    internal fun resolveBookOptions(): BookOptionsOwner? {
+        val token = ownerToken ?: return null
+        return (applicationContext as OrionApplication).viewActivity?.resolveBookPreferences(token)
+    }
+
+    companion object {
+        const val BOOK_OPTIONS_TOKEN = "book_options_token"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (resolveBookOptions() == null) finish()
+    }
+
     @SuppressLint("MissingSuperCall")
     override fun onCreate(savedInstanceState: Bundle?) {
         onOrionCreate(savedInstanceState, R.layout.activity_with_fragment, true, true)
+        if (resolveBookOptions() == null) {
+            finish()
+            return
+        }
         if (savedInstanceState == null) {
             supportFragmentManager
                 .beginTransaction()
@@ -51,7 +71,8 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
         val isGeneral = requireActivity() is OrionPreferenceActivityX
 
         if (!isGeneral) {
-            preferenceManager.preferenceDataStore = createDataStore(requireContext())
+            val activity = requireActivity() as? OrionBookPreferencesActivityX
+            preferenceManager.preferenceDataStore = createOwnedBookDataStore(requireContext()) { activity?.resolveBookOptions() }
         }
 
         rootScreen(requireContext(), isGeneral) {
@@ -82,10 +103,12 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
          * the page being read: no arithmetic, and it stays right for scanned spreads.
          */
         private fun DSLPreferenceFragment.pageNumberingPreferences(group: PreferenceGroup) {
-            val app = requireContext().applicationContext as OrionApplication
-            val store = createDataStore(requireContext())
+            val activity = requireActivity() as? OrionBookPreferencesActivityX ?: return
+            val owner = activity.resolveBookOptions() ?: return
+            val store = createOwnedBookDataStore(requireContext(), activity::resolveBookOptions)
 
-            fun docPage() = app.viewActivity?.controller?.currentPage ?: app.currentBookParameters?.pageNumber ?: 0
+            fun docPage() = if (owner.isCurrent()) owner.controller.currentPage else owner.info.pageNumber
+            var editedPage = docPage()
             fun numbering(pagesPerSheet: Int = store.getInt(PAGES_PER_SHEET.prefKey, 1)) =
                 PageNumbering(store.getInt(LOGICAL_PAGE_OFFSET.prefKey, 0), pagesPerSheet)
             fun refreshNumberingSummary() {
@@ -105,14 +128,16 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                     entryValues = arrayOf("1", "2")
 
                     setOnPreferenceChangeListener { _, newValue ->
+                        if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val old = numbering()
                         val new = numbering((newValue as String).toInt())
                         if (old.offset != 0 && old.isSpread != new.isSpread) {
                             //the offset counts book pages: keep the numbers the user has set up for the current page
-                            store.putInt(LOGICAL_PAGE_OFFSET.prefKey, new.offsetFor(docPage(), old.firstOn(docPage())))
+                            val page = docPage()
+                            store.putInt(LOGICAL_PAGE_OFFSET.prefKey, new.offsetFor(page, old.firstOn(page)))
                         }
                         //the new value is stored after the listener
-                        view?.post { refreshNumberingSummary() }
+                        view?.post { if (owner.isCurrent()) refreshNumberingSummary() }
                         true
                     }
                 }
@@ -129,18 +154,20 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                     }
 
                     setOnBindEditTextListener { editText ->
+                        editedPage = docPage()
                         editText.inputType = InputType.TYPE_CLASS_NUMBER
-                        editText.setText(numbering().firstOn(docPage()).takeIf { it >= 1 }?.toString() ?: "")
+                        editText.setText(numbering().firstOn(editedPage).takeIf { it >= 1 }?.toString() ?: "")
                         editText.selectAll()
                     }
 
                     setOnPreferenceChangeListener { _, newValue ->
+                        if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val text = (newValue as String).trim()
                         val printedNumber = text.toIntOrNull()
                         if (text.isEmpty() || printedNumber != null) {
                             store.putInt(
                                 LOGICAL_PAGE_OFFSET.prefKey,
-                                if (printedNumber == null) 0 else numbering().offsetFor(docPage(), printedNumber)
+                                if (printedNumber == null) 0 else numbering().offsetFor(editedPage, printedNumber)
                             )
                             refreshNumberingSummary()
                         }

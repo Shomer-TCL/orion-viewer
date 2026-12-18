@@ -19,6 +19,7 @@
 
 package universe.constellation.orion.viewer.prefs
 
+import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.dpad.seedFlipKeys
 import android.app.Activity
 import android.app.ActivityManager
@@ -288,7 +289,15 @@ class OrionApplication : Application(), DefaultLifecycleObserver {
 
     //temporary hack
     fun processBookOptionChange(key: String, value: Any) {
-        viewActivity?.controller?.run {
+        processOwnedBookOptionChange(viewActivity?.controller, key, value)
+    }
+
+    internal fun processOwnedBookOptionChange(
+        owner: Controller?,
+        key: String,
+        value: Any,
+    ) {
+        owner?.run {
             when (key) {
                 "walkOrder" -> changetWalkOrder(value as String)
                 "pageLayout" -> changetPageLayout(value as Int)

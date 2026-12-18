@@ -55,7 +55,9 @@ import universe.constellation.orion.viewer.dialog.create
 import universe.constellation.orion.viewer.document.Document
 import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy
 import universe.constellation.orion.viewer.prefs.GlobalOptions
+import universe.constellation.orion.viewer.prefs.BookOptionsOwner
 import universe.constellation.orion.viewer.prefs.OrionApplication
+import universe.constellation.orion.viewer.prefs.OrionBookPreferencesActivityX
 import universe.constellation.orion.viewer.prefs.initalizer
 import universe.constellation.orion.viewer.selection.NewTouchProcessor
 import universe.constellation.orion.viewer.selection.NewTouchProcessorWithScale
@@ -68,6 +70,7 @@ import universe.constellation.orion.viewer.view.StatusBar
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.Executors
 
 enum class MyState {
@@ -94,6 +97,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     private var activeOpenRequest: Intent? = null
     private var controllerOpenRequest: Intent? = null
     private var layoutReadyController: Controller? = null
+    private var bookOptionsOwner: BookOptionsOwner? = null
 
     internal fun ownsOpenRequest(request: Intent): Boolean =
         activeOpenRequest === request && !isFinishing && !isDestroyed
@@ -239,6 +243,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
         openGeneration++
         activeOpenRequest = intent
+        bookOptionsOwner = null
         closeFallbackWindow()
         retirePasswordPrompt()
         if (bookmarkRequest?.page != null && bookmarkRequest?.generation != openGeneration) bookmarkRequest = null
@@ -1237,6 +1242,31 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
     }
 
+    internal fun openBookPreferences() {
+        val owner = controller ?: return
+        val info = lastPageInfo ?: return
+        val source = activeOpenRequest ?: return
+        val generation = openGeneration
+        if (controllerOpenRequest !== source || !ownsOpenRequest(source) || !owner.rootJob.isActive ||
+            orionApplication.viewActivity !== this || orionApplication.currentBookParameters !== info) return
+        val session = BookOptionsOwner(UUID.randomUUID().toString(), owner, info) { candidate ->
+            bookOptionsOwner === candidate && controller === owner && lastPageInfo === info &&
+                ownsOpenRequest(source) && openGeneration == generation && owner.rootJob.isActive &&
+                orionApplication.viewActivity === this && orionApplication.currentBookParameters === info
+        }
+        bookOptionsOwner = session
+        try {
+            startActivity(Intent(this, OrionBookPreferencesActivityX::class.java)
+                .putExtra(OrionBookPreferencesActivityX.BOOK_OPTIONS_TOKEN, session.token))
+        } catch (e: RuntimeException) {
+            if (bookOptionsOwner === session) bookOptionsOwner = null
+            throw e
+        }
+    }
+
+    internal fun resolveBookPreferences(token: String): BookOptionsOwner? =
+        bookOptionsOwner?.takeIf { it.token == token && it.isCurrent() }
+
     internal fun openBookmarkPicker(owner: Controller) {
         val source = activeOpenRequest ?: return
         val uri = source.data ?: return
@@ -1572,6 +1602,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     private fun destroyController() {
+        bookOptionsOwner = null
         newTouchProcessor?.invalidateTouchOwnership()
         if (selectionAutomataDelegate.isInitialized()) selectionAutomata.closeSelection()
         viewerPress = null
