@@ -253,12 +253,13 @@ class DjvuDocument(
     private fun resolvePageRef(ref: String, currentPage: Int): Int? {
         if (ref.isEmpty()) return null
         val last = pageCount - 1
+        fun clampPage(page: Long): Int = page.coerceIn(0L, last.toLong()).toInt()
         val sign = ref[0]
         if (sign == '+' || sign == '-') {
             val n = ref.substring(1).toIntOrNull() ?: return null
-            return (if (sign == '+') currentPage + n else currentPage - n).coerceIn(0, last)
+            return clampPage(if (sign == '+') currentPage.toLong() + n else currentPage.toLong() - n)
         }
-        (if (sign == '$') ref.substring(1) else ref).toIntOrNull()?.let { return (it - 1).coerceIn(0, last) }
+        (if (sign == '$') ref.substring(1) else ref).toIntOrNull()?.let { return clampPage(it.toLong() - 1) }
         val page = resolvePageByName(docPointer, ref).takeIf { it >= 0 }
             ?: ref.replace(" ", "").takeIf { it != ref }?.let { resolvePageByName(docPointer, it) }
         log("DjVu internal link resolved to page $page")
