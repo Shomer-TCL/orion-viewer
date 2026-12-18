@@ -25,8 +25,11 @@ data class PageNumbering(
     fun numbersOn(docPage: Int): IntRange = firstOn(docPage)..lastOn(docPage)
 
     /** The document page holding the book page [number]; numbers outside the document give its first or last page. */
-    fun docPageOf(number: Int, pageCount: Int): Int =
-        (number - 1 - offset).floorDiv(perSheet).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    fun docPageOf(number: Int, pageCount: Int): Int {
+        val page = (number.toLong() - 1L - offset.toLong()).floorDiv(perSheet)
+        val lastPage = (pageCount.toLong() - 1L).coerceAtLeast(0L)
+        return page.coerceIn(0L, lastPage).toInt()
+    }
 
     /** The offset that makes [printedNumber] the first book page of [docPage]. */
     fun offsetFor(docPage: Int, printedNumber: Int): Int = printedNumber - (docPage * perSheet + 1)
