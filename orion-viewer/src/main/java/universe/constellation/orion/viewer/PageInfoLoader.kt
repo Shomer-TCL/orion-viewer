@@ -3,6 +3,7 @@ package universe.constellation.orion.viewer
 import android.app.Activity
 import android.content.Context
 import android.util.Xml
+import android.widget.Toast
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
@@ -31,7 +32,8 @@ fun loadBookParameters(
     try {
         successfull = lastPageInfo.load(activity, fileData)
     } catch (e: Exception) {
-        log("Error on restore book options", e)
+        log("Error on restore book options")
+        log(e.safeDocumentDiagnostic())
     }
     if (!successfull) {
         lastPageInfo = createDefaultLastPageInfo(defaultInitializer)
@@ -69,7 +71,7 @@ fun writeValue(serializer: XmlSerializer, name: String?, value: String?) {
 
 fun LastPageInfo.save(activity: OrionBaseActivity) {
     val name = fileData ?: return
-    log("Saving book parameters in $name")
+    log("Saving book parameters")
     var stage: File? = null
     try {
         val target = activity.getFileStreamPath(name)
@@ -91,7 +93,7 @@ fun LastPageInfo.save(activity: OrionBaseActivity) {
                         writeValue(serializer, field.name, field[this].toString())
                     }
                 } catch (e: IllegalAccessException) {
-                    log(e)
+                    log(e.safeDocumentDiagnostic())
                 }
             }
             serializer.endTag(nameSpace, "bookParameters")
@@ -101,11 +103,16 @@ fun LastPageInfo.save(activity: OrionBaseActivity) {
         if (!pending.renameTo(target)) throw IOException("Couldn't replace saved book preferences")
         stage = null
     } catch (e: IOException) {
-        activity.analytics.error(e)
-        showAndLogError(activity, "Couldn't save book preferences", e)
+        activity.analytics.error(e.safeDocumentDiagnostic(), "Could not save book preferences")
+        showBookStateError(activity, "Couldn't save book preferences", e)
     } finally {
         stage?.delete()
     }
+}
+
+private fun showBookStateError(activity: Activity, message: String, error: Exception) {
+    Toast.makeText(activity, "$message: ${error.message}", Toast.LENGTH_LONG).show()
+    log(error.safeDocumentDiagnostic())
 }
 
 private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
@@ -133,16 +140,16 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
                                 Int::class.javaPrimitiveType -> field[this] = upgrade(fileVersion, name, Integer.valueOf(rawValue))
                                 Boolean::class.javaPrimitiveType -> field[this] = java.lang.Boolean.valueOf(rawValue)
                                 String::class.java -> field[this] = rawValue
-                                else -> log("Unsupported book preferences field $name")
+                                else -> log("Unsupported book preferences field type")
                             }
                         }
                     } catch (e: IllegalAccessException) {
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     } catch (e: NoSuchFieldException) {
                         //skip
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     } catch (e: NumberFormatException) {
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     }
                 }
             }
@@ -152,15 +159,15 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
     } catch (e: FileNotFoundException) {
         //do nothing
     } catch (e: XmlPullParserException) {
-        showAndLogError(activity, "Couldn't parse book parameters", e)
+        showBookStateError(activity, "Couldn't parse book parameters", e)
     } catch (e: IOException) {
-        showAndLogError(activity, "Couldn't parse book parameters", e)
+        showBookStateError(activity, "Couldn't parse book parameters", e)
     } finally {
         if (reader != null) {
             try {
                 reader.close()
             } catch (e: IOException) {
-                e.printStackTrace() //To change body of catch statement use File | Settings | File Templates.
+                log(e.safeDocumentDiagnostic())
             }
         }
     }
