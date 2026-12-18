@@ -67,7 +67,12 @@ internal fun openDictionary(
     activity: OrionViewerActivity,
     dictionary: String
 ) {
-    val intent = createIntent(parameter, Dictionary.valueOf(dictionary))
+    val selected = Dictionary.entries.firstOrNull { it.name == dictionary }
+    if (selected == null) {
+        activity.showWarning(activity.getString(R.string.warn_msg_no_dictionary))
+        return
+    }
+    val intent = createIntent(parameter, selected)
 
     try {
         activity.startActivity(intent)
