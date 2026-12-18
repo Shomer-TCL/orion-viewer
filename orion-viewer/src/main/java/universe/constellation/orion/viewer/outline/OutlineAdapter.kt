@@ -121,7 +121,7 @@ class OutlineAdapter(
             expanded[index] = false
             var count = 0
             while (position + 1 + count < visible.size && visible[position + 1 + count] < subtreeEnd[index]) count++
-            repeat(count) { visible.removeAt(position + 1) }
+            if (count > 0) visible.subList(position + 1, position + 1 + count).clear()
             notifyItemRangeRemoved(position + 1, count)
         } else {
             expanded[index] = true
