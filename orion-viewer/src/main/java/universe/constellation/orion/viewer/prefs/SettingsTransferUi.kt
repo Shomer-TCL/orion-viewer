@@ -114,11 +114,11 @@ class SettingsTransferUi(
             throw e
         } catch (e: IllegalArgumentException) {
             if (!shouldReport()) return@launch
-            log("Settings transfer: ${e.message}")
+            log("Settings import rejected: " + e.javaClass.simpleName)
             app.getString(R.string.settings_import_failed)
         } catch (e: Exception) {
             if (!shouldReport()) return@launch
-            log("Settings transfer failed", e)
+            log("Settings transfer failed: " + e.javaClass.simpleName)
             app.getString(R.string.settings_transfer_failed, e.message ?: e.javaClass.simpleName)
         }
         if (shouldReport()) Toast.makeText(app, message, Toast.LENGTH_LONG).show()

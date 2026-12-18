@@ -160,7 +160,7 @@ internal fun Context.trimContentCopies(keep: File?, limitBytes: Long = CONTENT_C
         if (entry == keep) continue
         val canonical = entry.canonicalFile
         if (activeReads.keys.any { it == canonical || it.isUnder(canonical) }) continue
-        log("Removing the copy $entry: ${size shr 10} KB, ${total shr 20} MB in copies")
+        log("Removing a cached copy: " + (size shr 10) + " KB, " + (total shr 20) + " MB in copies")
         if (entry.deleteRecursively()) total -= size
     }
 }
