@@ -3,10 +3,13 @@ package universe.constellation.orion.viewer.prefs
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import android.annotation.SuppressLint
+import android.content.Context
+import android.util.AttributeSet
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.CheckBoxPreference
 import universe.constellation.orion.viewer.OrionBaseActivity
 import universe.constellation.orion.viewer.R
 import universe.constellation.orion.viewer.android.DSLPreferenceFragment
@@ -67,6 +70,42 @@ class BehaviourPreferenceFragment : SwitchHeaderPreferenceFragment() {
 class AppearancePreferenceFragment : SwitchHeaderPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
          setPreferencesFromResource(R.xml.user_pref_appearance, rootKey)
+    }
+}
+
+/** A wrong-typed saved Boolean is displayed with its XML default, without changing storage. */
+class StoredBooleanCheckBoxPreference(context: Context, attrs: AttributeSet) : CheckBoxPreference(context, attrs) {
+    private val xmlDefault = attrs.getAttributeBooleanValue(
+        "http://schemas.android.com/apk/res/android", "defaultValue", false,
+    )
+
+    override fun onSetInitialValue(defaultValue: Any?) {
+        val store = sharedPreferences
+        val name = key
+        if (!isPersistent || store == null || name == null || !store.contains(name)) {
+            super.onSetInitialValue(defaultValue)
+            return
+        }
+
+        val checked = try {
+            store.getBoolean(name, xmlDefault)
+        } catch (_: ClassCastException) {
+            xmlDefault
+        }
+        // TwoStatePreference.setChecked normally persists during the first initialization.
+        isPersistent = false
+        try {
+            isChecked = checked
+        } finally {
+            isPersistent = true
+        }
+    }
+
+    override fun getPersistedBoolean(defaultReturnValue: Boolean): Boolean = try {
+        super.getPersistedBoolean(defaultReturnValue)
+    } catch (_: ClassCastException) {
+        // persistBoolean passes !newValue. Returning that fallback lets the user replace the bad value.
+        defaultReturnValue
     }
 }
 

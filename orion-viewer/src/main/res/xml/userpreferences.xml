@@ -60,7 +60,7 @@
             android:title="@string/pref_screen_backlight_timeout"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="CUSTOM_BRIGHTNESS"
             android:summary="@string/pref_custom_brightness"
@@ -88,7 +88,7 @@
         android:key="NOOK2_EINK"
         android:title="@string/pref_e_ink_optimization"
         app:iconSpaceReserved="false">
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="EINK_OPTIMIZATION"
             android:summary="@string/pref_e_ink_fast_refresh"

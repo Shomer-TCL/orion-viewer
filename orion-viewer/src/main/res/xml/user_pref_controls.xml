@@ -28,7 +28,7 @@
             app:iconSpaceReserved="false">
         </ListPreference>
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="OPEN_LINKS_BY_TAP"
             android:summary="@string/pref_open_links_by_tap_desc"
@@ -59,21 +59,21 @@
         android:title="@string/pref_category_behavior"
         app:iconSpaceReserved="false">
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="OPEN_RECENT_BOOK"
             android:summary="@string/pref_open_recent_book"
             android:title="@string/pref_open_recent_book"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="SWAP_KEYS"
             android:summary="@string/pref_swap_prev_next_keys_on_90_degree_rotation"
             android:title="@string/pref_swap_prev_next_keys"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="OPEN_ARCHIVES_AS_COMICS"
             android:summary="@string/pref_open_archives_as_comics_desc"
@@ -85,14 +85,14 @@
         android:title="@string/pref_category_move"
         app:iconSpaceReserved="false">
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="ENABLE_TOUCH_MOVE"
             android:summary="@string/pref_enable_touch_move"
             android:title="@string/pref_enable_touch_move"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="ENABLE_MOVE_ON_PINCH_ZOOM"
             android:summary="@string/pref_enable_move_on_pinch_zoom"

@@ -20,21 +20,21 @@
             android:title="@string/pref_application_theme"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="FULL_SCREEN"
             android:summary="@string/pref_fullScreen"
             android:title="@string/pref_fullScreen"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="OLD_UI"
             android:summary="@string/pref_new_ui_summary"
             android:title="@string/pref_old_ui"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="DRAW_PAGE_BORDER"
             android:summary="@string/pref_renderPageBorder"
@@ -51,14 +51,14 @@
             app:maxValue="50"
             app:minValue="0" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="DRAW_OFF_PAGE"
             android:summary="@string/pref_renderOffPage"
             android:title="@string/pref_renderOffPage"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:dependency="OLD_UI"
             android:key="SHOW_ACTION_BAR"
@@ -90,14 +90,14 @@
             android:entryValues="@array/status_bar_size"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="SHOW_OFFSET_ON_STATUS_BAR"
             android:summary="@string/pref_showOffsetOnStatusBar"
             android:title="@string/pref_showOffsetOnStatusBar"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:dependency="SHOW_OFFSET_ON_STATUS_BAR"
             android:key="SHOW_OFFSET_AS_MAP"
@@ -105,14 +105,14 @@
             android:title="@string/pref_showOffsetAsMap"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="SHOW_TIME_ON_STATUS_BAR"
             android:summary="@string/pref_showTimeOnStatusBar"
             android:title="@string/pref_showTimeOnStatusBar"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="SHOW_BATTERY_STATUS"
             android:summary="@string/pref_showBatteryInfo"
