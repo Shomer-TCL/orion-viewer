@@ -48,13 +48,14 @@ data class PageNumbering(
     }
 
     companion object {
+        private const val MAX_ROMAN_NUMBER = 3999
         private val ROMAN = listOf(
             1000 to "m", 900 to "cm", 500 to "d", 400 to "cd", 100 to "c", 90 to "xc",
             50 to "l", 40 to "xl", 10 to "x", 9 to "ix", 5 to "v", 4 to "iv", 1 to "i"
         )
 
         internal fun toRoman(number: Int): String {
-            if (number !in 1..3999) return "[$number]"
+            if (number !in 1..MAX_ROMAN_NUMBER) return "[$number]"
             var rest = number
             return buildString {
                 for ((value, digits) in ROMAN) {
@@ -67,16 +68,18 @@ data class PageNumbering(
         }
 
         internal fun fromRoman(text: String): Int? {
-            var rest = text.lowercase()
-            if (rest.isEmpty()) return null
+            val normalized = text.lowercase()
+            if (normalized.isEmpty()) return null
+            var index = 0
             var result = 0
             for ((value, digits) in ROMAN) {
-                while (rest.startsWith(digits)) {
+                while (normalized.startsWith(digits, index)) {
                     result += value
-                    rest = rest.substring(digits.length)
+                    if (result > MAX_ROMAN_NUMBER) return null
+                    index += digits.length
                 }
             }
-            return result.takeIf { rest.isEmpty() && toRoman(it) == text.lowercase() }
+            return result.takeIf { index == normalized.length && toRoman(it) == normalized }
         }
     }
 }
