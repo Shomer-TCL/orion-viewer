@@ -119,6 +119,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                 }
             }
 
+            val ok = OkHold()
             tabs.addTab(tabs.newTab().setText(R.string.menu_outline_text), OUTLINE_TAB)
             tabs.addTab(tabs.newTab().setText(R.string.outline_tab_history), HISTORY_TAB)
             tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -129,7 +130,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                     }
                 }
 
-                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+                override fun onTabUnselected(tab: TabLayout.Tab) = ok.clear()
                 override fun onTabReselected(tab: TabLayout.Tab) = Unit
             })
 
@@ -150,7 +151,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             //Shomer copy: keypad. Up/Down one row, OK opens on release, a held OK folds or unfolds
             //an outline entry, Left/Right switch between outline and history
             list.markFocusedRow()
-            val ok = OkHold()
+            ok.bindTo(list)
             fun focusRow(position: Int) {
                 val manager = list.layoutManager as LinearLayoutManager
                 val target = if (position >= 0) position else manager.findFirstVisibleItemPosition()
@@ -160,6 +161,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             }
             dialog.setOnKeyListener { _, keyCode, event ->
                 val inList = list.focusedChild != null
+                if (!inList || !isOk(keyCode)) ok.clear()
                 when {
                     isLeftRight(keyCode) -> {
                         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -172,17 +174,36 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
                     isUpDown(keyCode) && inList ->
                         event.action == KeyEvent.ACTION_DOWN && list.stepFocusedRow(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
                     isOk(keyCode) && inList -> {
-                        val row = list.focusedChild
-                        ok.onKey(
-                            event,
-                            onClick = { row?.performClick() },
-                            onHold = {
-                                val position = row?.let { list.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
-                                if (list.adapter === outlineAdapter && outlineAdapter != null && position != RecyclerView.NO_POSITION) {
-                                    outlineAdapter.toggle(position)
-                                }
+                        ok.onKey(event) capture@{
+                            val row = list.focusedChild ?: return@capture null
+                            val owner = list.adapter ?: return@capture null
+                            val holder = list.getChildViewHolder(row)
+                            val position = list.getChildAdapterPosition(row)
+                            if (position !in 0 until owner.itemCount) return@capture null
+                            val tab = tabs.selectedTabPosition
+                            val updates = object : RecyclerView.AdapterDataObserver() {
+                                override fun onChanged() = ok.clear()
+                                override fun onItemRangeChanged(start: Int, count: Int) = ok.clear()
+                                override fun onItemRangeInserted(start: Int, count: Int) = ok.clear()
+                                override fun onItemRangeRemoved(start: Int, count: Int) = ok.clear()
+                                override fun onItemRangeMoved(from: Int, to: Int, count: Int) = ok.clear()
                             }
-                        )
+                            owner.registerAdapterDataObserver(updates)
+                            OkHold.Target(
+                                stillOwns = {
+                                    dialog.isShowing && activity.controller === controller &&
+                                        !activity.isFinishing && !activity.isDestroyed &&
+                                        list.hasWindowFocus() && list.focusedChild === row &&
+                                        list.adapter === owner && tabs.selectedTabPosition == tab &&
+                                        list.getChildViewHolder(row) === holder &&
+                                        list.getChildAdapterPosition(row) == position
+                                },
+                                click = { row.performClick() },
+                                // History has no hold action; keep its long press from opening a row.
+                                hold = { if (owner === outlineAdapter) outlineAdapter?.toggle(position) },
+                                release = { owner.unregisterAdapterDataObserver(updates) },
+                            )
+                        }
                     }
                     else -> false
                 }

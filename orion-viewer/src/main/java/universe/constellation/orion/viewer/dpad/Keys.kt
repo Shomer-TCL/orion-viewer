@@ -1,10 +1,13 @@
 package universe.constellation.orion.viewer.dpad
 
+import android.os.Build
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.SeekBar
+import androidx.core.view.ViewCompat
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.tabs.TabLayout
 
@@ -82,24 +85,94 @@ fun stepPager(pager: ViewPager, event: KeyEvent, focus: View?): Boolean {
  * (OK pressed on the screen before) does nothing.
  */
 class OkHold {
-    private var pressed = false
-    private var held = false
+    class Target(
+        val stillOwns: () -> Boolean,
+        val click: () -> Unit,
+        val hold: (() -> Unit)?,
+        val release: () -> Unit,
+    )
 
-    fun onKey(event: KeyEvent, onClick: () -> Unit, onHold: (() -> Unit)?): Boolean {
+    private class Press(val code: Int, val device: Int, val downTime: Long, val target: Target) {
+        fun matches(event: KeyEvent) =
+            code == event.keyCode && device == event.deviceId && downTime == event.downTime
+    }
+
+    private var press: Press? = null
+
+    fun clear() {
+        val previous = press
+        press = null
+        previous?.target?.release?.invoke()
+    }
+
+    fun bindTo(view: View) {
+        val focus = ViewTreeObserver.OnGlobalFocusChangeListener { old, new ->
+            if (old !== new) clear()
+        }
+        var removeWindowObserver: (() -> Unit)? = null
+        var observer: ViewTreeObserver? = null
+        fun observe() {
+            if (observer != null) return
+            observer = view.viewTreeObserver.also {
+                it.addOnGlobalFocusChangeListener(focus)
+                if (Build.VERSION.SDK_INT >= 18) removeWindowObserver = WindowFocusApi18.observe(it, ::clear)
+            }
+        }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = observe()
+            override fun onViewDetachedFromWindow(v: View) {
+                clear()
+                observer?.takeIf { it.isAlive }?.let {
+                    it.removeOnGlobalFocusChangeListener(focus)
+                }
+                removeWindowObserver?.invoke()
+                removeWindowObserver = null
+                observer = null
+            }
+        })
+        if (ViewCompat.isAttachedToWindow(view)) observe()
+    }
+
+    @androidx.annotation.RequiresApi(18)
+    private object WindowFocusApi18 {
+        fun observe(observer: ViewTreeObserver, onLost: () -> Unit): () -> Unit {
+            val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+                if (!focused) onLost()
+            }
+            observer.addOnWindowFocusChangeListener(listener)
+            return {
+                if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener)
+            }
+        }
+    }
+
+    fun onKey(event: KeyEvent, capture: () -> Target?): Boolean {
+        if (event.isCanceled) {
+            clear()
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            clear()
+            val target = capture() ?: return false
+            press = Press(event.keyCode, event.deviceId, event.downTime, target)
+            return true
+        }
+
+        val active = press ?: return true
+        if (!active.matches(event) || !active.target.stillOwns()) {
+            clear()
+            return true
+        }
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                pressed = true
-                held = false
-            } else if (pressed && !held && onHold != null) {
-                held = true
-                onHold()
+            KeyEvent.ACTION_DOWN -> active.target.hold?.let { action ->
+                clear()
+                action()
             }
             KeyEvent.ACTION_UP -> {
-                val click = pressed && !held
-                pressed = false
-                held = false
-                if (click) onClick()
+                clear()
+                active.target.click()
             }
+            else -> clear()
         }
         return true
     }

@@ -1,6 +1,7 @@
 package universe.constellation.orion.viewer.dpad
 
 import android.content.Context
+import android.database.DataSetObserver
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.view.KeyEvent
@@ -31,24 +32,35 @@ fun ListView.installDpad(onHold: ((position: Int) -> Unit)? = null) {
     setDrawSelectorOnTop(true)
     itemsCanFocus = false
     val ok = OkHold()
+    ok.bindTo(this)
     setOnKeyListener { _, keyCode, event ->
-        when {
-            isUpDown(keyCode) -> event.action == KeyEvent.ACTION_DOWN && stepRow(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
-            isOk(keyCode) -> {
-                val position = selectedItemPosition
-                if (position == ListView.INVALID_POSITION) return@setOnKeyListener false
-                ok.onKey(
-                    event,
-                    onClick = {
-                        val row = selectedView
-                        if (row != null && selectedItemPosition == position) {
-                            performItemClick(row, position, getItemIdAtPosition(position))
-                        }
-                    },
-                    onHold = onHold?.let { hold -> { hold(position) } }
-                )
+        if (!isOk(keyCode)) {
+            ok.clear()
+            return@setOnKeyListener isUpDown(keyCode) && event.action == KeyEvent.ACTION_DOWN &&
+                stepRow(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        ok.onKey(event) capture@{
+            val list = adapter ?: return@capture null
+            val position = selectedItemPosition
+            if (position !in 0 until list.count || !list.isEnabled(position)) return@capture null
+            val row = selectedView ?: return@capture null
+            val id = list.getItemId(position)
+            val item = list.getItem(position)
+            val updates = object : DataSetObserver() {
+                override fun onChanged() = ok.clear()
+                override fun onInvalidated() = ok.clear()
             }
-            else -> false
+            list.registerDataSetObserver(updates)
+            OkHold.Target(
+                stillOwns = {
+                    hasWindowFocus() && hasFocus() && adapter === list && selectedView === row &&
+                        selectedItemPosition == position && position in 0 until list.count &&
+                        list.isEnabled(position) && list.getItemId(position) == id && list.getItem(position) === item
+                },
+                click = { performItemClick(row, position, id) },
+                hold = onHold?.let { hold -> { hold(position) } },
+                release = { list.unregisterDataSetObserver(updates) },
+            )
         }
     }
 }
