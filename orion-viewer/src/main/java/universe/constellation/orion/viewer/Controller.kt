@@ -60,7 +60,8 @@ class Controller(
     val document: Document,
     val layoutStrategy: LayoutStrategy,
     val rootJob: Job = Job(),
-    val context: CoroutineDispatcher = Dispatchers.Default
+    val context: CoroutineDispatcher = Dispatchers.Default,
+    private val contentCopyLease: java.io.Closeable? = null,
 ) : ViewDimensionAware {
 
     val scope = CoroutineScope(context + rootJob)
@@ -286,22 +287,31 @@ class Controller(
         get() = layoutStrategy.margins
 
     fun destroy() {
-        activity.subscriptionManager.unSubscribe(listener)
-        if (::pageLayoutManager.isInitialized) {
-            if (activity.view.pageLayoutManager === pageLayoutManager) {
-                activity.view.pageLayoutManager = null
+        try {
+            activity.subscriptionManager.unSubscribe(listener)
+            if (::pageLayoutManager.isInitialized) {
+                if (activity.view.pageLayoutManager === pageLayoutManager) {
+                    activity.view.pageLayoutManager = null
+                }
+                pageLayoutManager.destroy()
             }
-            pageLayoutManager.destroy()
-        }
-
-        GlobalScope.launch(Dispatchers.Default) {
-            log("Destroying controller for $document...")
-            rootJob.cancelAndJoin()
-            if (context != Dispatchers.Default && context is ExecutorCoroutineDispatcher) {
-                context.close()
+        } finally {
+            GlobalScope.launch(Dispatchers.Default) {
+                log("Destroying controller for $document...")
+                rootJob.cancelAndJoin()
+                try {
+                    try {
+                        if (context != Dispatchers.Default && context is ExecutorCoroutineDispatcher) {
+                            context.close()
+                        }
+                    } finally {
+                        document.destroy()
+                    }
+                } finally {
+                    contentCopyLease?.close()
+                    bitmapCache.free()
+                }
             }
-            document.destroy()
-            bitmapCache.free()
         }
     }
 

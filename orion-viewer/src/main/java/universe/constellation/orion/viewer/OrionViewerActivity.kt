@@ -289,28 +289,32 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         }
         destroyController()
 
+        val cacheLease: java.io.Closeable?
         val fileToOpen = if (!fileInfo.file.isReadable()) {
             val cacheFileIfExists =
-                getValidTmpCopy(fileInfo)
+                acquireValidTmpCopy(fileInfo)
 
             if (cacheFileIfExists == null) {
                 askReadPermissionOrOpenExisting(fileInfo, intent)
                 log("Waiting for read permissions for $intent")
                 return
             } else {
-                cacheFileIfExists
+                cacheLease = cacheFileIfExists.second
+                cacheFileIfExists.first
             }
         } else {
+            cacheLease = pinContentCopy(fileInfo.file)
             fileInfo.file
         }
 
 
         if (fileToOpen.length() == 0L) {
+            cacheLease?.close()
             showOpenProblem(OpenProblem.Empty(fileInfo.describeEmptyFile(fileToOpen)), intent)
             return
         }
 
-        openFile(fileToOpen, intent)
+        openFile(fileToOpen, intent, cacheLease)
         myState = MyState.FINISHED
     }
 
@@ -334,19 +338,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     }
 
     @Throws(Exception::class)
-    private fun openFile(file: File, requestIntent: Intent) {
+    private fun openFile(file: File, requestIntent: Intent, cacheLease: java.io.Closeable?) {
         val generation = openGeneration
         fun stillOwnsOpen() = generation == openGeneration && !isFinishing && !isDestroyed
-        logMemoryState()
-        log("openFileAndDestroyOldController")
         orionApplication.idlingRes.busy()
 
         GlobalScope.launch(Dispatchers.Main) {
-            log("Trying to open file: $file")
-            val rootJob = Job()
-            val executor = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-            val memoryBeforeOpen = ProcessMemory.snapshot()
-            analytics.bookOpening(file, memoryBeforeOpen)
+            var executor: ExecutorCoroutineDispatcher? = null
 
             var openedDocument: Document? = null
             /* Set once the controller exists: from then on it owns the document and the executor. */
@@ -355,8 +353,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             fun abandon() {
                 when (val created = newController) {
                     null -> {
-                        openedDocument?.destroy()
-                        executor.close()
+                        val discarded = openedDocument
+                        openedDocument = null
+                        discarded?.destroy()
                     }
                     controller -> destroyController()
                     else -> created.destroy()
@@ -370,11 +369,16 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             }
 
             try {
-                if (!stillOwnsOpen()) {
-                    abandon()
-                    return@launch
-                }
-                val newDocument = withContext(executor + rootJob) {
+                if (!stillOwnsOpen()) return@launch
+                logMemoryState()
+                log("openFileAndDestroyOldController")
+                log("Trying to open file: $file")
+                val rootJob = Job()
+                val readerExecutor = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+                executor = readerExecutor
+                val memoryBeforeOpen = ProcessMemory.snapshot()
+                analytics.bookOpening(file, memoryBeforeOpen)
+                val newDocument = withContext(readerExecutor + rootJob) {
                     FileUtil.openFile(file, analytics)
                 }.also { openedDocument = it }
 
@@ -403,7 +407,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                 }
 
                 val layoutStrategy = SimpleLayoutStrategy.create()
-                val controller1 = Controller(this@OrionViewerActivity, newDocument, layoutStrategy, rootJob, context = executor)
+                val controller1 = Controller(
+                    this@OrionViewerActivity, newDocument, layoutStrategy, rootJob,
+                    context = readerExecutor, contentCopyLease = cacheLease,
+                )
                 newController = controller1
 
 
@@ -456,7 +463,21 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
                     }
                 )
             } finally {
-                orionApplication.idlingRes.free()
+                try {
+                    if (newController == null) {
+                        try {
+                            openedDocument?.destroy()
+                        } finally {
+                            try {
+                                executor?.close()
+                            } finally {
+                                cacheLease?.close()
+                            }
+                        }
+                    }
+                } finally {
+                    orionApplication.idlingRes.free()
+                }
             }
         }
     }

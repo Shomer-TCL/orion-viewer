@@ -25,6 +25,34 @@ import java.util.Locale
 const val CONTENT_COPIES_LIMIT_BYTES = 512L shl 20
 
 private const val STAMP = ".source"
+private val activeReads = mutableMapOf<File, Int>()
+
+private fun File.isUnder(parent: File): Boolean = path.startsWith(parent.path + File.separator)
+
+/** The caller transfers this lease to the native controller after a successful open. */
+@Synchronized
+internal fun Context.pinContentCopy(file: File): java.io.Closeable? {
+    val cacheRoot = cacheContentFolder()
+    val entry = file.canonicalFile
+    if (!entry.isUnder(cacheRoot.canonicalFile)) return null
+    activeReads[entry] = (activeReads[entry] ?: 0) + 1
+    val released = java.util.concurrent.atomic.AtomicBoolean(false)
+    return java.io.Closeable {
+        if (released.compareAndSet(false, true)) releaseContentCopy(entry)
+    }
+}
+
+@Synchronized
+private fun releaseContentCopy(entry: File) {
+    val count = activeReads[entry] ?: return
+    if (count == 1) activeReads.remove(entry) else activeReads[entry] = count - 1
+}
+
+@Synchronized
+internal fun Context.acquireValidTmpCopy(fileInfo: FileInfo): Pair<File, java.io.Closeable>? {
+    val copy = getValidTmpCopy(fileInfo) ?: return null
+    return copy to (pinContentCopy(copy) ?: return null)
+}
 
 fun Context.cacheContentFolder(): File = File(cacheDir, ContentResolver.SCHEME_CONTENT)
 
@@ -60,13 +88,18 @@ fun Context.getValidTmpCopy(fileInfo: FileInfo): File? {
     return copy
 }
 
+@Synchronized
 internal fun Context.createTmpFile(fileInfo: FileInfo?, extension: String): File {
     val fileFolder = copyFolderFor(fileInfo)
     fileFolder.mkdirs()
     if (fileInfo?.canHaveStableCopy() == true) {
+        val target = File(fileFolder, fitFileName(fileInfo.name!!))
+        if (activeReads.containsKey(target.canonicalFile)) {
+            throw java.io.IOException("This cached book is still open. Try again after closing it.")
+        }
         /* The old copy stops being valid until the new one is complete. */
         File(fileFolder, STAMP).delete()
-        return File(fileFolder, fitFileName(fileInfo.name!!))
+        return target
     }
     val fullName = (fileInfo?.name ?: fileInfo?.file?.name ?: "test_book")
     val noExtName = if (fullName.lowercase(Locale.getDefault()).endsWith(".$extension")) {
@@ -124,6 +157,8 @@ internal fun Context.trimContentCopies(keep: File?, limitBytes: Long = CONTENT_C
     for ((entry, size) in entries.sortedBy { lastUse(it.first) }) {
         if (total <= limitBytes) break
         if (entry == keep) continue
+        val canonical = entry.canonicalFile
+        if (activeReads.keys.any { it == canonical || it.isUnder(canonical) }) continue
         log("Removing the copy $entry: ${size shr 10} KB, ${total shr 20} MB in copies")
         if (entry.deleteRecursively()) total -= size
     }
