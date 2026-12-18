@@ -135,10 +135,18 @@ class DjvuDocument(
 
     init {
         contextPointer = initContext(cacheLimit)
-        docInfo.fileName = filePath
-        if (contextPointer == 0L) throw RuntimeException("Can't create djvu contextPointer").also { destroy() }
-        docPointer = openFile(filePath, contextPointer, docInfo, cacheLimit > 0)
-        if (docPointer == 0L) throw RuntimeException("Can't open file $filePath").also { destroy() }
+        if (contextPointer == 0L) throw RuntimeException("Can't create djvu contextPointer")
+        try {
+            docInfo.fileName = filePath
+            docPointer = openFile(filePath, contextPointer, docInfo, cacheLimit > 0)
+            if (docPointer == 0L) throw RuntimeException("Can't open file $filePath")
+        } catch (failure: Throwable) {
+            // Construction has not handed off native ownership; lifecycle is not initialized yet.
+            runCatching { destroy(contextPointer, docPointer) }
+            contextPointer = 0L
+            docPointer = 0L
+            throw failure
+        }
     }
 
     override val pageCount: Int

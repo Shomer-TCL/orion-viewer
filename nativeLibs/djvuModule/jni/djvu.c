@@ -153,13 +153,18 @@ JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong
     ddjvu_context_t *context = (ddjvu_context_t *) contextl;
 
 #ifdef ORION_FOR_ANDROID
-    const char *fileName = (*env)->GetStringUTFChars(env, jfileName, 0);
+    const char *fileName = (*env)->GetStringUTFChars(env, jfileName, NULL);
+    if (fileName == NULL) return 0;
 #else
     const char *fileName = jfileName;
 #endif
 
     LOGI("Opening DjVu document");
     ddjvu_document_t *doc = ddjvu_document_create_by_filename_utf8(context, fileName, useCache ? 1 : 0);
+#ifdef ORION_FOR_ANDROID
+    /* DjVuLibre created its own GURL from the filename before returning. */
+    (*env)->ReleaseStringUTFChars(env, jfileName, fileName);
+#endif
     LOGI("Start decoding document: %p", doc);
 
     ddjvu_status_t status = DDJVU_JOB_NOTSTARTED;
@@ -176,8 +181,21 @@ JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong
 
 #ifdef ORION_FOR_ANDROID
         jclass cls = (*env)->GetObjectClass(env, docInfo);
+        if (cls == NULL) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
         jfieldID pageCountF = (*env)->GetFieldID(env, cls, "pageCount", "I");
+        (*env)->DeleteLocalRef(env, cls);
+        if (pageCountF == NULL) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
         (*env)->SetIntField(env, docInfo, pageCountF, pageNum);
+        if ((*env)->ExceptionCheck(env)) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
 #else
         *docInfo = pageNum;
 #endif
