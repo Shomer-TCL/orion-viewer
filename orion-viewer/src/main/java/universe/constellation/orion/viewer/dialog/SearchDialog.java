@@ -208,8 +208,7 @@ public class SearchDialog extends DialogFragment {
 
                 RectF temp = new RectF();
                 do {
-                    SubBatch sb = new SubBatch();
-                    sb.lp = position.deepCopy();
+                    SubBatch sb = null;
                     RectF screenArea = toAbsoluteRect(position);
                     log("Area " + screenArea);
                     for (RectF searchBox : searchBoxes) {
@@ -218,12 +217,16 @@ public class SearchDialog extends DialogFragment {
                             log("Rect " + searchBox);
                             float square2 = temp.width() * temp.height();
                             if (square2 >= square1 / 9) { /*33%*/
+                                if (sb == null) {
+                                    sb = new SubBatch();
+                                    sb.lp = position.deepCopy();
+                                }
                                 sb.rects.add(searchBox);
                             }
                         }
                     }
-                    sb.active = forward ? -1 : sb.rects.size();
-                    if (!sb.rects.isEmpty()) {
+                    if (sb != null) {
+                        sb.active = forward ? -1 : sb.rects.size();
                         screens.add(sb);
                     }
                 } while (forward ? !walker.next(position, layoutStrategy.getLayout()) : !walker.prev(position, layoutStrategy.getLayout()));
