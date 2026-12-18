@@ -407,7 +407,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
 
         tree.choiceMode = if (!importCurrent) ListView.CHOICE_MODE_MULTIPLE else ListView.CHOICE_MODE_SINGLE
         tree.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ ->
-            dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = getCheckedItems(tree).isNotEmpty()
+            dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = tree.checkedItemCount > 0
         }
         tree.adapter = object : ArrayAdapter<BookNameAndSize>(
             this, if (importCurrent) R.layout.select_book_item else R.layout.select_book_item_multi, R.id.title, books,
@@ -426,7 +426,7 @@ class OrionBookmarkActivity : OrionBaseActivity() {
         }
 
         dialog.show()
-        dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = getCheckedItems(tree).isNotEmpty()
+        dialog.getButton(Dialog.BUTTON_POSITIVE).isEnabled = tree.checkedItemCount > 0
     }
 
     private fun exportBookmarks(bookId: Long, suffix: String) {
