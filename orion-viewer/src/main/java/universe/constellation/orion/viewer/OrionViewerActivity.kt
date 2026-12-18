@@ -86,6 +86,10 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
     /** The provider lookup for the intent being opened; a newer intent cancels it. */
     private var intentResolution: Job? = null
     private var openGeneration = 0L
+    private var activeOpenRequest: Intent? = null
+
+    internal fun ownsOpenRequest(request: Intent): Boolean =
+        activeOpenRequest === request && !isFinishing && !isDestroyed
 
     @JvmField
     var _isResumed: Boolean = false
@@ -217,6 +221,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         myState = MyState.PROCESSING_INTENT
 
         openGeneration++
+        activeOpenRequest = intent
         intentResolution?.cancel()
         val uri = intent.data
         if (uri != null) {
@@ -697,6 +702,7 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
 
     override fun onDestroy() {
         openGeneration++
+        activeOpenRequest = null
         super.onDestroy()
         log("onDestroy")
         destroyController()

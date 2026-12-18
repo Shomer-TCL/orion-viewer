@@ -256,16 +256,23 @@ open class FallbackDialogs {
                 }
             },
             afterCopy: () -> Unit = {},
+            shouldDeliver: () -> Boolean = { true },
             callbackAction: () -> Unit
         ) {
             val res = this.orionApplication.idlingRes
             res.busy()
 
-            GlobalScope.launch(Dispatchers.Main + handler) {
+            GlobalScope.launch(Dispatchers.Main + CoroutineExceptionHandler { context, exception ->
+                if (shouldDeliver()) handler.handleException(context, exception)
+            }) {
+                if (!shouldDeliver()) {
+                    res.free()
+                    return@launch
+                }
                 val progressBar = ProgressDialog(this@saveFileByUri)
                 progressBar.isIndeterminate = true
-                progressBar.show()
                 try {
+                    progressBar.show()
                     withContext(Dispatchers.IO) {
                         (openSource(originalContentUri)?.use { input ->
                             contentResolver.openOutputStream(targetFileUri)?.use { output ->
@@ -274,7 +281,7 @@ open class FallbackDialogs {
                         } ?: error("Can't read file data: $originalContentUri"))
                         afterCopy()
                     }
-                    callbackAction()
+                    if (shouldDeliver()) callbackAction()
                 } finally {
                     progressBar.dismiss()
                     res.free()
@@ -317,6 +324,10 @@ private fun saveContentInTmpFile(
     activity: Activity,
     fileInfo: FileInfo?
 ) {
+    if (!myActivity.ownsOpenRequest(intent)) {
+        dialog.dismiss()
+        return
+    }
     val extension = myActivity.contentResolver.getFileExtension(intent)
     if (extension == null) {
         dialog.dismiss()
@@ -331,7 +342,11 @@ private fun saveContentInTmpFile(
 
     val toFile = activity.createTmpFile(fileInfo, extension)
 
-    myActivity.saveFileByUri(intent, uri, toFile.toUri(), afterCopy = { myActivity.onTmpCopyComplete(toFile, fileInfo) }) {
+    myActivity.saveFileByUri(
+        intent, uri, toFile.toUri(),
+        afterCopy = { myActivity.onTmpCopyComplete(toFile, fileInfo) },
+        shouldDeliver = { myActivity.ownsOpenRequest(intent) },
+    ) {
         dialog.dismiss()
         myActivity.onNewIntentInternal(
             Intent(Intent.ACTION_VIEW).apply {
