@@ -102,6 +102,8 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
     protected fun admitTouch(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             previousTouch = activeTouch()
+            nextState = State.UNDEFINED
+            reset()
             currentTouch = TouchOwner(activity.controller, view.pageLayoutManager, e.downTime, e.deviceId)
         }
         return ownerFor(e) != null
@@ -243,7 +245,7 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
         if (owner.interruptedFling) return true
 
         log("processSingleTap: $msg")
-        resetNextState()
+        if (activeTouch() === owner) resetNextState()
         doAction(ContextAction.TAP_ACTION, e, ClickType.SHORT)
         return true
     }
