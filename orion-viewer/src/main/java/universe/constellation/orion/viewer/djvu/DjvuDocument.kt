@@ -202,17 +202,20 @@ class DjvuDocument(
 
         getPageText(contextPointer, docPointer, pageNum, strings, positions)
 
-        var prevIndex = 0
-        val indexes = ArrayList<Int>(500)
+        val tokenEnds = IntArray(positions.size)
         val builder = StringBuilder()
         for (i in positions.indices) {
             val string = strings[i]
             builder.append(string.lowercase(Locale.getDefault()))
-            val length = builder.length
-            for (j in prevIndex until length) {
-                indexes.add(i)
-            }
-            prevIndex = length
+            tokenEnds[i] = builder.length
+        }
+
+        // Nonoverlapping matches ask for token positions in ascending UTF-16 order.
+        var token = 0
+        fun tokenAt(offset: Int): Int {
+            if (offset !in 0 until builder.length) throw IndexOutOfBoundsException()
+            while (tokenEnds[token] <= offset) token++
+            return token
         }
 
         val searchFrom = 0
@@ -220,8 +223,8 @@ class DjvuDocument(
         val textLength = textToSearch.length
         var i = builder.indexOf(textToSearch, searchFrom)
         while (i != -1) {
-            val start = indexes[i]
-            val end = indexes[i + textLength - 1]
+            val start = tokenAt(i)
+            val end = tokenAt(i + textLength - 1)
 
             val rectF = RectF(getSafeRectInPosition(positions, start))
             rectF.union(getSafeRectInPosition(positions, end))
