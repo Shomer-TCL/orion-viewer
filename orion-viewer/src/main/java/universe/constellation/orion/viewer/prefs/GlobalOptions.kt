@@ -176,8 +176,14 @@ class GlobalOptions(
     val defaultCropBottom: Int
         get() = defaultCrop(DEFAULT_CROP_BOTTOM)
 
+    private fun readIntOption(key: String, defaultValue: Int): Int = try {
+        getInt(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     private fun defaultCrop(key: String): Int =
-        prefs.getInt(key, 0).coerceIn(0, DEFAULT_CROP_MAX)
+        readIntOption(key, 0).coerceIn(0, DEFAULT_CROP_MAX)
 
 
     val isDrawOffPage: Boolean
@@ -245,7 +251,7 @@ class GlobalOptions(
         get() = readStringOption(WALK_ORDER, PageWalker.WALK_ORDER.ABCD.name)
 
     val pageLayout: Int
-        get() = getInt(PAGE_LAYOUT, 0)
+        get() = readIntOption(PAGE_LAYOUT, 0)
 
     val colorMode: String
         get() = readStringOption(COLOR_MODE, "CM_NORMAL")

@@ -15,6 +15,7 @@ import universe.constellation.orion.viewer.prefs.ListPreferenceWithIcons
 import universe.constellation.orion.viewer.prefs.ListPreferenceWithIconsLayoutDialog
 import universe.constellation.orion.viewer.prefs.SwitchHeaderPreferenceFragment
 import universe.constellation.orion.viewer.prefs.StoredStringListPreference
+import universe.constellation.orion.viewer.prefs.StoredIntSeekBarPreference
 
 abstract class DSLPreferenceFragment : SwitchHeaderPreferenceFragment(), PreferenceFragmentCompat.OnPreferenceDisplayDialogCallback {
 
@@ -77,7 +78,7 @@ abstract class DSLPreferenceFragment : SwitchHeaderPreferenceFragment(), Prefere
         preference(IntListPreferenceWithIcons(context), init)
 
     inline fun PreferenceGroup.seekBar(init: SeekBarPreference.() -> Unit) =
-        preference(SeekBarPreference(context), init)
+        preference(StoredIntSeekBarPreference(context), init)
 
     inline fun <T : Preference> PreferenceGroup.preference(preference: T, init: T.() -> Unit): T {
         return preference.also { newChild ->
