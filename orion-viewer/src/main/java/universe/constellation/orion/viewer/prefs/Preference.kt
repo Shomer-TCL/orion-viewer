@@ -23,7 +23,7 @@ internal inline fun <reified T> GlobalOptions.pref(key: String, defaultValue: T,
             { this@pref.prefs.getString(this.key, this.defaultValue as String) as T }
         }
         Boolean::class -> {
-            { this@pref.prefs.getBoolean(this.key, this.defaultValue as Boolean) as T }
+            { this@pref.readBooleanOption(this.key, this.defaultValue as Boolean) as T }
         }
 
         Int::class -> {

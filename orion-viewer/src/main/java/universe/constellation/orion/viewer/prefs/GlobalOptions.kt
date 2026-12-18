@@ -143,8 +143,15 @@ class GlobalOptions(
     }
 
 
+    /** A wrongly typed restored value is absent for these runtime options. */
+    internal fun readBooleanOption(key: String, defaultValue: Boolean): Boolean = try {
+        getBooleanProperty(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     val isSwapKeys: Boolean
-        get() = getBooleanProperty(SWAP_KEYS, false)
+        get() = readBooleanOption(SWAP_KEYS, false)
 
 
     val defaultZoom: Int
@@ -174,16 +181,16 @@ class GlobalOptions(
 
 
     val isDrawOffPage: Boolean
-        get() = getBooleanProperty(DRAW_OFF_PAGE, instance.device !is EInkDevice)
+        get() = readBooleanOption(DRAW_OFF_PAGE, instance.device !is EInkDevice)
 
     val isActionBarVisible: Boolean
-        get() = getBooleanProperty(SHOW_ACTION_BAR.key, SHOW_ACTION_BAR.defaultValue)
+        get() = readBooleanOption(SHOW_ACTION_BAR.key, SHOW_ACTION_BAR.defaultValue)
 
     val isShowTapHelp: Boolean
-        get() = getBooleanProperty(SHOW_TAP_HELP, true)
+        get() = readBooleanOption(SHOW_TAP_HELP, true)
 
     val isNewUI: Boolean
-        get() = !getBooleanProperty(OLD_UI, false)
+        get() = !readBooleanOption(OLD_UI, false)
 
     fun getActionCode(i: Int, j: Int, isLong: Boolean): Int {
         val key = OrionTapActivity.getKey(i, j, isLong)
@@ -201,7 +208,7 @@ class GlobalOptions(
         get() = getIntFromStringProperty(EINK_TOTAL_AFTER, 10)
 
     val isEinkOptimization: Boolean
-        get() = getBooleanProperty(EINK_OPTIMIZATION, false)
+        get() = readBooleanOption(EINK_OPTIMIZATION, false)
 
     val longCrop: Int
         get() = getIntFromStringProperty(LONG_CROP_VALUE, 10)
@@ -216,10 +223,10 @@ class GlobalOptions(
         get() = getIntFromStringProperty(BRIGHTNESS, 100)
 
     val isCustomBrightness: Boolean
-        get() = getBooleanProperty(CUSTOM_BRIGHTNESS, false)
+        get() = readBooleanOption(CUSTOM_BRIGHTNESS, false)
 
     val isOpenRecentBook: Boolean
-        get() = getBooleanProperty(OPEN_RECENT_BOOK, false)
+        get() = readBooleanOption(OPEN_RECENT_BOOK, false)
 
 
     val applicationTheme: String
