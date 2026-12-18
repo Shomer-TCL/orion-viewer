@@ -20,6 +20,8 @@
 package universe.constellation.orion.viewer.bookmarks;
 
 
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 import org.xmlpull.v1.XmlPullParserFactory;
@@ -59,33 +61,42 @@ public class BookmarkImporter {
         try {
             reader = new InputStreamReader(input);
 
-            XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
-            XmlPullParser xpp = factory.newPullParser();
-            xpp.setInput(reader);
-            int fileVersion = -1;
-            int eventType = xpp.getEventType();
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                if (eventType == XmlPullParser.START_TAG) {
-                    String name = xpp.getName();
+            SQLiteDatabase db = dataBase.getWritableDatabase();
+            db.beginTransactionNonExclusive();
+            try {
+                XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
+                XmlPullParser xpp = factory.newPullParser();
+                xpp.setInput(reader);
+                int fileVersion = -1;
+                int eventType = xpp.getEventType();
+                while (eventType != XmlPullParser.END_DOCUMENT) {
+                    if (eventType == XmlPullParser.START_TAG) {
+                        String name = xpp.getName();
 
-                    if ("bookmarks".equals(name)) {
-                        fileVersion = Integer.parseInt(xpp.getAttributeValue("", "version"));
-                    } else {
-                        if ("book".equals(name)) {
-                            long size = Long.parseLong(xpp.getAttributeValue("", "fileSize"));
-                            String fileName = xpp.getAttributeValue("", "fileName");
-                            BookNameAndSize book = new BookNameAndSize(fileName, size);
-                            if (books.contains(book)) {
-                                //next will be called inside
-                                eventType = doBookImport(xpp, toBook != null ? toBook : book);
-                                continue;
+                        if ("bookmarks".equals(name)) {
+                            fileVersion = Integer.parseInt(xpp.getAttributeValue("", "version"));
+                        } else {
+                            if ("book".equals(name)) {
+                                long size = Long.parseLong(xpp.getAttributeValue("", "fileSize"));
+                                String fileName = xpp.getAttributeValue("", "fileName");
+                                BookNameAndSize book = new BookNameAndSize(fileName, size);
+                                if (books.contains(book)) {
+                                    //next will be called inside
+                                    eventType = doBookImport(xpp, toBook != null ? toBook : book);
+                                    continue;
+                                }
                             }
                         }
                     }
+                    eventType = xpp.next();
                 }
-                eventType = xpp.next();
+                db.setTransactionSuccessful();
+                return true;
+            } finally {
+                db.endTransaction();
             }
-            return true;
+        } catch (SQLiteException e) {
+            throw new OrionException("Couldn't save imported bookmarks", e);
         } catch (FileNotFoundException e) {
             throw new OrionException("Couldn't parse book parameters", e);
         } catch (XmlPullParserException e) {
@@ -140,7 +151,9 @@ public class BookmarkImporter {
                 if (eventType == XmlPullParser.TEXT && pageNumber != -1) {
                     String text = xpp.getText();
                     if (text != null) {
-                        dataBase.insertOrUpdateBookmark(bookId, pageNumber, text);
+                        if (dataBase.insertOrUpdateBookmark(bookId, pageNumber, text) == -1) {
+                            throw new DataBaseInsertException("Couldn't save imported bookmark", book);
+                        }
                     }
                     pageNumber = -1;
                 }
