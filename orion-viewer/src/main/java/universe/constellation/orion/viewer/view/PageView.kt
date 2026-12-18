@@ -101,7 +101,7 @@ class PageView(
 
     fun reinit(marker: String = "reinit", operation: Operation = Operation.DEFAULT) {
         if (state == PageState.DESTROYED || state == PageState.SIZE_AND_BITMAP_CREATED) return
-        logTrace { "Page $pageNum $marker $state $document" }
+        logTrace { "Page " + pageNum + " " + marker + " " + state }
         cancelChildJobs()
         if (::pageInfoJob.isInitialized) {
             pageInfoJob.cancel()

@@ -122,7 +122,7 @@ class Controller(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("Document search failed", e)
+            log("Document search failed: " + e.javaClass.simpleName)
             withContext(Dispatchers.Main.immediate) { observer.complete(null, true) }
             return@launch
         }
@@ -162,7 +162,7 @@ class Controller(
     var cropPadding = 5
 
     init {
-        log("Creating controller for `$document`")
+        log("Creating reader controller: " + document.javaClass.simpleName)
         listener = object : DocumentViewAdapter() {
             override fun renderingParametersChanged() {
                 log("viewParametersChanged")
@@ -190,7 +190,7 @@ class Controller(
      */
     @JvmOverloads
     fun goTo(place: DocPlace, kind: NavKind = NavKind.JUMP): PageView? {
-        log("Controller goTo $document $place: $kind")
+        log("Controller goTo " + place + ": " + kind)
         val current = currentPlace()
         val remember = when (kind) {
             NavKind.JUMP -> true
@@ -244,7 +244,7 @@ class Controller(
 
     /** Reopens the document where it was closed: the saved pixel offsets and page mode are used as is. */
     fun restorePosition(info: LastPageInfo): PageView? {
-        log("Controller restorePosition $document ${info.pageNumber}: ${info.newOffsetX} ${info.newOffsetY}")
+        log("Controller restorePosition " + info.pageNumber + ": " + info.newOffsetX + " " + info.newOffsetY)
         return pageLayoutManager.renderPageAt(info.pageNumber, -info.newOffsetX, -info.newOffsetY, info.isSinglePageMode)
     }
 
@@ -275,7 +275,7 @@ class Controller(
     /** Follows the link under the scene point; false when there is none. */
     fun openLinkAt(x: Float, y: Float): Boolean {
         val link = findLinkAt(x, y) ?: return false
-        log("Following $link")
+        log("Following reader link: " + (if (link.target is LinkTarget.Internal) "internal" else "external"))
         followLink(link)
         return true
     }
@@ -354,7 +354,7 @@ class Controller(
             try {
                 release()
             } catch (e: Exception) {
-                log("Couldn't release reader page", e)
+                log("Couldn't release reader page: " + e.javaClass.simpleName)
             }
         }
     }
@@ -379,7 +379,7 @@ class Controller(
             // Layout teardown enqueues each remaining page before we close admissions.
             pageFinalization.complete()
             GlobalScope.launch(Dispatchers.Default) {
-                log("Destroying controller for $document...")
+                log("Destroying reader controller: " + document.javaClass.simpleName)
                 rootJob.cancelAndJoin()
                 pageFinalization.join()
                 try {

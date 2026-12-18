@@ -121,7 +121,7 @@ abstract class AbstractDocument(
         if (usages == 0) {
             val removed = pages.remove(page.pageNum)
             if (page != removed) errorInDebug("Pages doesn't match ${page.pageNum} vs ${removed?.pageNum}")
-            log("Destroying ${page.pageNum} in $this")
+            log("Destroying document page " + page.pageNum)
             page.destroyInternal()
         } else if (usages < 0) {
             errorInDebug("Wrong state: $usages")
