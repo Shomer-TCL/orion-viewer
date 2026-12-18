@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.Controller
@@ -35,16 +36,27 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
     val request = activity.beginBookOption(controller, requiresForeground = true) ?: return
     controller.runInScope {
         log("obtaining outline...")
-        val outline = getOutline()
+        var outlineUnavailable = false
+        val outline = try {
+            getOutline()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The outline is optional; its read must not cancel the document's reader scope.
+            log("Couldn't read book outline: ${e.javaClass.simpleName}")
+            outlineUnavailable = true
+            null
+        }
 
         withContext(Dispatchers.Main) {
             if (!activity.ownsBookOptionRequest(request)) return@withContext
             log("Show Outline...")
             val hasOutline = !outline.isNullOrEmpty()
+            val outlineWarning = if (outlineUnavailable) R.string.warn_outline_unavailable else R.string.warn_no_outline
             val hasHistory = controller.history.canGoBack || controller.history.canGoForward
             if (!hasOutline && !hasHistory) {
                 activity.clearBookOptionRequest(request)
-                activity.showWarning(R.string.warn_no_outline)
+                activity.showWarning(outlineWarning)
                 return@withContext
             }
 
@@ -85,7 +97,7 @@ fun showOutline(controller: Controller, activity: OrionViewerActivity) {
             fun showOutlineTab() {
                 setExpandAllEnabled(outlineAdapter != null)
                 list.adapter = outlineAdapter
-                emptyText.setText(R.string.warn_no_outline)
+                emptyText.setText(outlineWarning)
                 emptyText.visibility = if (outlineAdapter == null) View.VISIBLE else View.GONE
                 if (outlineAdapter != null && outlineAdapter.initialPosition >= 0) {
                     (list.layoutManager as LinearLayoutManager)
