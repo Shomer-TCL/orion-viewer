@@ -493,18 +493,25 @@ int buildTOC(ddjvu_document_t *doc, miniexp_t expr, list *myList, jint level, JN
             if (name == NULL) { return -1; }
 
             OutlineItem *element = (OutlineItem *) malloc(sizeof(OutlineItem));
+            if (element == NULL) return -1;
             element->title = name;
             element->page = pageno;
             element->level = level;
 
             list_item *next = (list_item *) malloc(sizeof(list_item));
+            if (next == NULL) {
+                free(element);
+                return -1;
+            }
             next->item = element;
             next->next = NULL;
             myList->tail->next = next;
             myList->tail = next;
 
             // recursion
-            buildTOC(doc, miniexp_cddr(s), myList, level + 1, env, olClass);
+            if (buildTOC(doc, miniexp_cddr(s), myList, level + 1, env, olClass) != 0) {
+                return -1;
+            }
         }
     }
     return 0;
@@ -535,13 +542,13 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(DjvuDocument_getOutline)(JNIEnv *env, jcla
     jmethodID ctor = (*env)->GetMethodID(env, olClass, "<init>", "(ILjava/lang/String;I)V");
     if (ctor == NULL) { ddjvu_miniexp_release(doc, outline); return NULL; }
 
-    buildTOC(doc, miniexp_cdr(outline), &myList, 0, env, olClass);
-
-    int size = 0;
-    for (list_item *next = root.next; next != NULL; next = next->next) size++;
-    LOGI("Outline has %i entries", size);
-
-    jobjectArray arr = (*env)->NewObjectArray(env, size, olClass, NULL);
+    jobjectArray arr = NULL;
+    if (buildTOC(doc, miniexp_cdr(outline), &myList, 0, env, olClass) == 0) {
+        int size = 0;
+        for (list_item *next = root.next; next != NULL; next = next->next) size++;
+        LOGI("Outline has %i entries", size);
+        arr = (*env)->NewObjectArray(env, size, olClass, NULL);
+    }
     int pos = 0;
     list_item *next = root.next;
     while (next != NULL) {

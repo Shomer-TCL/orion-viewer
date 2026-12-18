@@ -334,7 +334,7 @@ class DjvuDocument(
         external fun getPageText(context: Long, doc: Long, pageNumber: Int, stringBuilder: ArrayList<*>, positions: ArrayList<*>): Boolean
 
         @JvmStatic @Synchronized
-        external fun getOutline(doc: Long): Array<OutlineItem>
+        external fun getOutline(doc: Long): Array<OutlineItem>?
 
         /**
          * Not under the class lock on purpose: the lock is held for a whole page decode in
