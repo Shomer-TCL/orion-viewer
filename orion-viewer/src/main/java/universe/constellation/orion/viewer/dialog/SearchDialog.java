@@ -30,6 +30,7 @@ import androidx.fragment.app.DialogFragment;
 import java.util.ArrayList;
 import java.util.List;
 
+import kotlin.Unit;
 import universe.constellation.orion.viewer.Controller;
 import universe.constellation.orion.viewer.DocPlaceKt;
 import universe.constellation.orion.viewer.LastPageInfo;
@@ -37,6 +38,7 @@ import universe.constellation.orion.viewer.NavKind;
 import universe.constellation.orion.viewer.OrionViewerActivity;
 import universe.constellation.orion.viewer.PageWalker;
 import universe.constellation.orion.viewer.R;
+import universe.constellation.orion.viewer.dpad.OkHold;
 import universe.constellation.orion.viewer.layout.LayoutPosition;
 import universe.constellation.orion.viewer.layout.LayoutStrategy;
 import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy;
@@ -64,6 +66,7 @@ public class SearchDialog extends DialogFragment {
     private OrionDrawScene searchScene;
 
     private EditText searchField;
+    private OkHold centerPress;
 
     private final SearchResultRenderer lastSearchResultRenderer = new SearchResultRenderer();
 
@@ -142,30 +145,27 @@ public class SearchDialog extends DialogFragment {
 
         //Shomer copy: keypad. OK searches (or goes to the next hit), Down/Up go to the next/previous hit;
         //Left/Right and every other key stay with the text field
-        searchField.setOnKeyListener(new View.OnKeyListener() {
-            private boolean centerArmed;
-            private long centerDownTime;
-            private int centerDevice;
-
-            @Override
-            public boolean onKey(View v, int keyCode, KeyEvent event) {
+        final EditText ownedField = searchField;
+        final OkHold ownedCenterPress = new OkHold();
+        centerPress = ownedCenterPress;
+        ownedCenterPress.bindTo(ownedField);
+        ownedField.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    centerArmed = true;
-                    centerDownTime = event.getDownTime();
-                    centerDevice = event.getDeviceId();
-                } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                    boolean armed = centerArmed;
-                    centerArmed = false;
-                    if (armed && !event.isCanceled() && v.hasFocus() && v.hasWindowFocus()
-                            && event.getDeviceId() == centerDevice
-                            && event.getDownTime() == centerDownTime) {
-                        doSearch(searchField, controller.getCurrentPage(), +1, controller);
-                    }
-                }
+                ownedCenterPress.onKey(event, () -> {
+                    if (!ownsCenterPress(ownedCenterPress, ownedField, controller)) return null;
+                    return new OkHold.Target(
+                            () -> ownsCenterPress(ownedCenterPress, ownedField, controller),
+                            () -> {
+                                doSearch(ownedField, controller.getCurrentPage(), +1, controller);
+                                return Unit.INSTANCE;
+                            },
+                            null,
+                            () -> Unit.INSTANCE
+                    );
+                });
                 return true;
             }
-            centerArmed = false;
+            ownedCenterPress.clear();
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     doSearch(searchField, controller.getCurrentPage(), keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? +1 : -1, controller);
@@ -173,7 +173,6 @@ public class SearchDialog extends DialogFragment {
                 return true;
             }
             return false;
-            }
         });
 
         searchScene = orionViewerActivity.getView();
@@ -266,7 +265,25 @@ public class SearchDialog extends DialogFragment {
         if (isAdded()) dismissAllowingStateLoss();
     }
 
+    private boolean ownsCenterPress(OkHold press, EditText field, Controller controller) {
+        if (centerPress != press || searchField != field || !isAdded()
+                || !field.hasFocus() || !field.hasWindowFocus()) return false;
+        OrionViewerActivity activity = requireOrionActivity();
+        return activity.getController() == controller && controller.getRootJob().isActive()
+                && !activity.isFinishing() && !activity.hasOrionActivityDestroyed();
+    }
+
+    @Override
+    public void onPause() {
+        if (centerPress != null) centerPress.clear();
+        super.onPause();
+    }
+
     private void closeSearch() {
+        if (centerPress != null) {
+            centerPress.clear();
+            centerPress = null;
+        }
         if (myTask != null) {
             myTask.stop();
             myTask = null;
