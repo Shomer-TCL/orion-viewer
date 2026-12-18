@@ -82,6 +82,7 @@
     <string name="select_color_mode">Select color mode to switch</string>
 
     <string name="saveFileNameTooltip">FileName.extension</string>
+    <string name="save_file_invalid_name">Enter a file name without a folder path.</string>
     <string name="save">Save</string>
     <string name="about_bug_reporting" translatable="false">Bug reporting: <a href="https://github.com/max-kammerer/orion-viewer/issues">GitHub Issues</a></string>
     <string name="about_discussions" translatable="false">Discussions: <a href="https://github.com/max-kammerer/orion-viewer/discussions">GitHub Discussions</a></string>

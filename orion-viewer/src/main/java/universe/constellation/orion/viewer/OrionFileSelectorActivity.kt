@@ -53,7 +53,15 @@ class OrionSaveFileActivity : OrionFileManagerActivityBase(
         findViewById<View>(R.id.saveFileIdView).visibility = View.VISIBLE
         findViewById<Button>(R.id.saveFile).setOnClickListener {
             if (checkWritePermission(this)) {
-                val fileName = findViewById<TextView>(R.id.fileName).text.toString()
+                val nameField = findViewById<TextView>(R.id.fileName)
+                val fileName = nameField.text.toString()
+                // This field names one file; the Folders tab supplies its directory.
+                if (fileName.isEmpty() || fileName == "." || fileName == ".." ||
+                    File.separatorChar in fileName || '\u0000' in fileName) {
+                    nameField.error = getString(R.string.save_file_invalid_name)
+                    nameField.requestFocus()
+                    return@setOnClickListener
+                }
                 val currentFolder = (findViewById<ListView>(R.id.folderList).adapter as FileChooserAdapter).currentFolder
                 val targetFile = File(currentFolder, fileName)
                 if (targetFile.exists()) {
