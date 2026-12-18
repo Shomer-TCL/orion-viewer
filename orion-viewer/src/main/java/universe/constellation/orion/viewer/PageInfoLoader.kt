@@ -68,40 +68,43 @@ fun writeValue(serializer: XmlSerializer, name: String?, value: String?) {
 
 
 fun LastPageInfo.save(activity: OrionBaseActivity) {
-    var writer: OutputStreamWriter? = null
-    log("Saving book parameters in $fileData")
+    val name = fileData ?: return
+    log("Saving book parameters in $name")
+    var stage: File? = null
     try {
-        val serializer = Xml.newSerializer()
-        writer = OutputStreamWriter(activity.openFileOutput(fileData, Context.MODE_PRIVATE))
-        serializer.setOutput(writer)
-        serializer.startDocument("UTF-8", true)
-        val nameSpace = ""
-        serializer.startTag(nameSpace, "bookParameters")
-        serializer.attribute(nameSpace, "version", "" + CURRENT_VERSION)
-        val fields = LastPageInfo::class.java.fields
-        for (field in fields) {
-            try {
-                val modifiers = field.modifiers
-                if (modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
-                    writeValue(serializer, field.name, field[this].toString())
+        val target = activity.getFileStreamPath(name)
+        val directory = target.absoluteFile.parentFile ?: throw IOException("No book preferences directory")
+        val pending = File.createTempFile(".orion-book-state-", ".tmp", directory)
+        stage = pending
+        OutputStreamWriter(activity.openFileOutput(pending.name, Context.MODE_PRIVATE)).use { writer ->
+            val serializer = Xml.newSerializer()
+            serializer.setOutput(writer)
+            serializer.startDocument("UTF-8", true)
+            val nameSpace = ""
+            serializer.startTag(nameSpace, "bookParameters")
+            serializer.attribute(nameSpace, "version", "" + CURRENT_VERSION)
+            val fields = LastPageInfo::class.java.fields
+            for (field in fields) {
+                try {
+                    val modifiers = field.modifiers
+                    if (modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
+                        writeValue(serializer, field.name, field[this].toString())
+                    }
+                } catch (e: IllegalAccessException) {
+                    log(e)
                 }
-            } catch (e: IllegalAccessException) {
-                log(e)
             }
+            serializer.endTag(nameSpace, "bookParameters")
+            serializer.endDocument()
         }
-        serializer.endTag(nameSpace, "bookParameters")
-        serializer.endDocument()
+        // The old private file is opened neither for truncation nor for a copy fallback.
+        if (!pending.renameTo(target)) throw IOException("Couldn't replace saved book preferences")
+        stage = null
     } catch (e: IOException) {
         activity.analytics.error(e)
         showAndLogError(activity, "Couldn't save book preferences", e)
     } finally {
-        if (writer != null) {
-            try {
-                writer.close()
-            } catch (e: IOException) {
-                log(e)
-            }
-        }
+        stage?.delete()
     }
 }
 
@@ -123,21 +126,16 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
                 } else {
                     try {
                         val rawValue = xpp.getAttributeValue("", "value")
-                        val f = javaClass.getField(name)
-                        var value: Any
-                        val type = f.type
-                        if (type == Int::class.javaPrimitiveType) {
-                            value = Integer.valueOf(rawValue)
-                            value = upgrade(fileVersion, name, value)
-                        } else if (type == Boolean::class.javaPrimitiveType) {
-                            value = java.lang.Boolean.valueOf(rawValue)
-                        } else if (type == String::class.java) {
-                            value = rawValue
-                        } else {
-                            log("Error on deserializing field $name = $rawValue")
-                            continue
+                        val field = javaClass.getField(name)
+                        // Keep restore on the same persisted fields as save. Every tag still advances.
+                        if (field.modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
+                            when (field.type) {
+                                Int::class.javaPrimitiveType -> field[this] = upgrade(fileVersion, name, Integer.valueOf(rawValue))
+                                Boolean::class.javaPrimitiveType -> field[this] = java.lang.Boolean.valueOf(rawValue)
+                                String::class.java -> field[this] = rawValue
+                                else -> log("Unsupported book preferences field $name")
+                            }
                         }
-                        javaClass.getField(name)[this] = value
                     } catch (e: IllegalAccessException) {
                         log(e)
                     } catch (e: NoSuchFieldException) {
