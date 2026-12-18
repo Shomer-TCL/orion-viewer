@@ -560,11 +560,12 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         val pageNumberText = findMyViewById(R.id.page_picker_message) as TextView
         val plus = findMyViewById(R.id.page_picker_plus) as ImageButton
         val minus = findMyViewById(R.id.page_picker_minus) as ImageButton
-        initPageNavControls(this@OrionViewerActivity, pageSeeker, minus, plus, pageNumberText)
-        initPageNavigationValues(controller, pageSeeker, pageNumberText)
-        controller?.let { pageNumberText.text = it.pageNumbering.label(it.currentPageNumbers().first) }
-
         val pageOwner = controller
+        initPageNavControls(this@OrionViewerActivity, pageSeeker, minus, plus, pageNumberText,
+            navigationOwner = { pageOwner?.takeIf { this@OrionViewerActivity.controller === it } })
+        initPageNavigationValues(pageOwner, pageSeeker, pageNumberText)
+        pageOwner?.let { pageNumberText.text = it.pageNumbering.label(it.currentPageNumbers().first) }
+
         val goToTypedPage: () -> Unit = {
             val controller = pageOwner
             if (pageNumberText.text.isNotEmpty() && controller != null && this@OrionViewerActivity.controller === controller) {
