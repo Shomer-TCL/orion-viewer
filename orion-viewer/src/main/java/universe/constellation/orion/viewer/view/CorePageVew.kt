@@ -109,6 +109,11 @@ open class CorePageView(
         }
     }
 
+    protected fun closePageScopes() {
+        renderingPageJobs.cancel()
+        dataPageJobs.cancel()
+    }
+
     protected suspend fun waitJobsCancellation(allJobs: Boolean = false) {
         if (allJobs) {
             dataPageJobs.cancel()

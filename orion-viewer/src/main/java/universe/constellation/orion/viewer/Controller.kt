@@ -36,6 +36,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ import universe.constellation.orion.viewer.view.getPageInfo
 import universe.constellation.orion.viewer.view.PageLayoutManager
 import universe.constellation.orion.viewer.view.PageView
 import universe.constellation.orion.viewer.view.ViewDimensionAware
+import java.util.concurrent.atomic.AtomicBoolean
 
 class Controller(
     val activity: OrionViewerActivity,
@@ -72,6 +74,11 @@ class Controller(
 ) : ViewDimensionAware {
 
     val scope = CoroutineScope(context + rootJob)
+
+    // Release work must drain even when the reader root cancels rendering and data work.
+    private val pageFinalization = SupervisorJob()
+    private val pageFinalizationScope = CoroutineScope(context + pageFinalization)
+    private val destroyStarted = AtomicBoolean(false)
 
     class SearchHit(val searchBoxes: Array<RectF>, val info: PageInfo)
 
@@ -342,19 +349,39 @@ class Controller(
     val margins: CropMargins
         get() = layoutStrategy.margins
 
+    internal fun finalizePage(release: suspend () -> Unit) {
+        pageFinalizationScope.launch {
+            try {
+                release()
+            } catch (e: Exception) {
+                log("Couldn't release reader page", e)
+            }
+        }
+    }
+
     fun destroy() {
+        if (!destroyStarted.compareAndSet(false, true)) return
         try {
-            activity.subscriptionManager.unSubscribe(listener)
-            if (::pageLayoutManager.isInitialized) {
-                if (activity.view.pageLayoutManager === pageLayoutManager) {
-                    activity.view.pageLayoutManager = null
+            try {
+                activity.subscriptionManager.unSubscribe(listener)
+            } finally {
+                if (::pageLayoutManager.isInitialized) {
+                    try {
+                        if (activity.view.pageLayoutManager === pageLayoutManager) {
+                            activity.view.pageLayoutManager = null
+                        }
+                    } finally {
+                        pageLayoutManager.destroy()
+                    }
                 }
-                pageLayoutManager.destroy()
             }
         } finally {
+            // Layout teardown enqueues each remaining page before we close admissions.
+            pageFinalization.complete()
             GlobalScope.launch(Dispatchers.Default) {
                 log("Destroying controller for $document...")
                 rootJob.cancelAndJoin()
+                pageFinalization.join()
                 try {
                     try {
                         if (context != Dispatchers.Default && context is ExecutorCoroutineDispatcher) {

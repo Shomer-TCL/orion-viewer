@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.LayoutData
@@ -28,8 +27,6 @@ import kotlin.math.floor
 import kotlin.math.min
 import universe.constellation.orion.viewer.traceTiming
 
-
-private const val STORE_SHRINK_PERCENT = 75
 
 /* The loading indicator on a page not rendered yet, at most this big. */
 private const val MAX_LOADING_ICON_DP = 64
@@ -86,26 +83,24 @@ class PageView(
     }
 
     fun destroy() {
+        if (state == PageState.DESTROYED) return
         logTrace { "Page view $pageNum: destroying" }
         state = PageState.DESTROYED
-        cancelChildJobs(allJobs = true)
-        bitmap?.disableAll(controller.bitmapCache)
-
-        controller.scope.launch {
-            waitJobsCancellation(allJobs = true)
-            freePagePointer()
-//            shrinkMupdfStore(STORE_SHRINK_PERCENT, "page $pageNum destroyed")
-//            logNativeMemory("page $pageNum destroyed", force = true)
-//            logNativeMemoryBreakdown("page $pageNum destroyed")
+        try {
+            closePageScopes()
+            bitmap?.disableAll(controller.bitmapCache)
+        } catch (e: Exception) {
+            logTrace { "Couldn't detach reader page $pageNum: ${e.javaClass.simpleName}" }
+        } finally {
+            controller.finalizePage {
+                waitJobsCancellation(allJobs = true)
+                page.destroy()
+            }
         }
     }
 
-    private fun freePagePointer() {
-        page.destroy()
-    }
-
     fun reinit(marker: String = "reinit", operation: Operation = Operation.DEFAULT) {
-        if (state == PageState.SIZE_AND_BITMAP_CREATED) return
+        if (state == PageState.DESTROYED || state == PageState.SIZE_AND_BITMAP_CREATED) return
         logTrace { "Page $pageNum $marker $state $document" }
         cancelChildJobs()
         if (::pageInfoJob.isInitialized) {
@@ -123,7 +118,7 @@ class PageView(
     }
 
     private fun initBitmap(layoutInfo: LayoutPosition, info: PageInfo, operation: Operation) {
-        if (state == PageState.SIZE_AND_BITMAP_CREATED) return
+        if (state == PageState.DESTROYED || state == PageState.SIZE_AND_BITMAP_CREATED) return
         val oldSize = Rect(wholePageRect)
         wholePageRect.set(0, 0, layoutInfo.x.pageDimension, layoutInfo.y.pageDimension)
         bitmap = bitmap?.resize(wholePageRect.width(), wholePageRect.height(), controller.bitmapCache)
@@ -367,6 +362,7 @@ class PageView(
     }
 
     fun invalidateAndDecreaseToCalcGeom() {
+        if (state == PageState.DESTROYED) return
         if (state != PageState.STUB) {
             state = PageState.CALC_GEOMETRY
         }

@@ -120,6 +120,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     fun forcePageUpdate() {
+        if (!ownsScene()) return
         activePages.forEach {
             it.invalidateAndUpdate()
             logTrace { "Page force update " + it.pageNum }
@@ -279,6 +280,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     private val toDestroy = hashSetOf<PageView>()
 
     fun updateCacheAndRender() {
+        if (!ownsScene()) return
 //        logNativeMemory("scroll: ${activePages.size} active pages")
         updateCache()
 
@@ -368,6 +370,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     internal fun uploadPrevPage(page: PageView, addIfAbsent: Boolean = false): PageView? {
+        if (!ownsPage(page)) return null
         if (page.pageNum <= 0) return null
         val prevPageNum = page.pageNum - 1
         val existingPage = activePages.firstOrNull { it.pageNum == prevPageNum }
@@ -391,6 +394,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     internal fun uploadNextPage(page: PageView, addIfAbsent: Boolean = false): PageView? {
+        if (!ownsPage(page)) return null
         val nextPageNum = page.pageNum + 1
         if (nextPageNum >= controller.pageCount) return null
         val existingPage = activePages.firstOrNull { it.pageNum == nextPageNum }
