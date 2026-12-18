@@ -56,6 +56,11 @@ class PageMapView @JvmOverloads constructor(
     val showsWholePage: Boolean
         get() = part.left <= 0f && part.top <= 0f && part.right >= 1f && part.bottom >= 1f
 
+    internal fun resetViewport() {
+        part.set(0f, 0f, 1f, 1f)
+        invalidate()
+    }
+
     /** [visible] is the part of the page on the screen, in page pixels; the page is [width] x [height]. */
     fun update(visible: Rect?, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
