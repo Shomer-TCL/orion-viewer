@@ -7,6 +7,8 @@ import android.graphics.drawable.Drawable
 import android.view.KeyEvent
 import android.os.Bundle
 import android.view.View
+import android.view.ViewTreeObserver
+import androidx.core.view.ViewCompat
 import android.widget.ListView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -104,8 +106,21 @@ fun RecyclerView.markFocusedRow() {
             mark.draw(c)
         }
     })
-    //a row taking focus redraws only itself: repaint the list so the mark follows
-    viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> invalidate() }
+    // A row taking focus redraws only itself; invalidate the list while it owns a window.
+    val listener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> invalidate() }
+    var installed: ViewTreeObserver? = null
+    fun observe() {
+        if (installed != null) return
+        installed = viewTreeObserver.also { it.addOnGlobalFocusChangeListener(listener) }
+    }
+    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = observe()
+        override fun onViewDetachedFromWindow(v: View) {
+            installed?.takeIf { it.isAlive }?.removeOnGlobalFocusChangeListener(listener)
+            installed = null
+        }
+    })
+    if (ViewCompat.isAttachedToWindow(this)) observe()
 }
 
 /**

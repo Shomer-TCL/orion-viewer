@@ -7,6 +7,7 @@ import universe.constellation.orion.viewer.dpad.isOk
 import universe.constellation.orion.viewer.dpad.isTyping
 import universe.constellation.orion.viewer.dpad.repeatsWhenHeld
 import universe.constellation.orion.viewer.dpad.showKeyMenu
+import universe.constellation.orion.viewer.dpad.showKeysHelp
 import universe.constellation.orion.viewer.dialog.initOptionDialogPanel
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -1617,10 +1618,13 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         (view as View).doOnLayout {
             if (controller !== owner || lastPageInfo !== lastPageInfo1 || isFinishing || hasOrionActivityDestroyed()) return@doOnLayout
             if (globalOptions.isShowTapHelp) {
-                TapHelpDialog().show(supportFragmentManager, "TAP_HELP")
-
+                if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
+                    TapHelpDialog().show(supportFragmentManager, "TAP_HELP")
+                    analytics.dialog(TAP_HELP_DIALOG, true)
+                } else {
+                    showKeysHelp(this)
+                }
                 globalOptions.saveBooleanProperty(GlobalOptions.SHOW_TAP_HELP, false)
-                analytics.dialog(TAP_HELP_DIALOG, true)
             }
             owner.restorePosition(lastPageInfo1)
             owner.pageLayoutManager.updateCacheAndRender()
