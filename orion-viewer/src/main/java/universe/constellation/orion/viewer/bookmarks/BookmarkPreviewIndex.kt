@@ -39,7 +39,7 @@ internal class BookmarkPreviewIndex private constructor(
                 if (end < title.length && title[end - 1] in '\uD800'..'\uDBFF' && title[end] in '\uDC00'..'\uDFFF') end--
                 db.execSQL(
                     "INSERT INTO title_parts(book, part, chunk) VALUES (?, ?, ?)",
-                    arrayOf(next, part++, title.substring(offset, end)),
+                    arrayOf<Any>(next, part++, title.substring(offset, end)),
                 )
                 offset = end
             }

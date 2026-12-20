@@ -14,7 +14,7 @@ import java.io.StringWriter
 import java.lang.RuntimeException
 
 /** Keep code locations without provider/engine messages, causes or suppressed exceptions. */
-internal fun Throwable.safeDocumentDiagnostic(): Throwable =
+internal fun Throwable.safeDocumentDiagnostic(): RuntimeException =
     RuntimeException(javaClass.name).also { it.stackTrace = stackTrace }
 
 internal fun Uri?.documentSourceKind(): String = when (this?.scheme) {
