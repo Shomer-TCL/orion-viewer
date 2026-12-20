@@ -41,11 +41,26 @@ held OK on a bookmark edits it; in the outline Left/Right switch Outline/History
 folds an entry; in search OK/Down = next hit, Up = previous hit; in menus 1-9 pick a row.
 Back always goes back.
 
+## ROM requirements and testing
+
+The Shomer app is `com.shomer.pdfreader`. It runs as a normal app with no
+privapp allowlist, platform key, or default role. Keep DocumentsUI (the system
+picker) and the standard file providers for opening selected documents. On
+Android 11, the app’s broad file-browser mode may need the user-controlled
+**All files access** setting; it is not a privileged ROM grant. Selected
+documents can also be handed to the viewer through supported content URIs.
+There is no Internet permission in this build. An external document provider
+can have its own network requirements.
+
+Use the ARMv7 APK for a 32-bit Flip 2 image and verify document access, keypad
+focus, and page navigation on the target firmware. The test-only **Orion Viewer
+tests** workflow uses an x86_64 API 30 emulator, packaged local fixtures, and
+the native rendering path. It checks opening a book, rotation, and persistence
+with long file names. The x86_64 test build does not change shipping ABIs,
+use a release key, or publish anything. Releases remain manual.
+
 ---
 
-![GitHub code size](https://img.shields.io/github/languages/code-size/max-kammerer/orion-viewer.svg)
-![GitHub Releases Downloads](https://img.shields.io/github/downloads/max-kammerer/orion-viewer/total.svg?label=GitHub%20Releases%20Downloads)
-![GitHub release](https://img.shields.io/github/release/max-kammerer/orion-viewer.svg)
 
 Orion Viewer is a *pdf*, *djvu*, *xps*, *tiff* and comic book (*cb7*, *cbr*, *cbz*, *cbt*) file viewer for Android
 devices based on
@@ -70,14 +85,9 @@ libraries
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
      alt="Get it on F-Droid"
      height="80">](https://f-droid.org/packages/universe.constellation.orion.viewer/)
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png"
-     alt="Get it on Google Play"
-     height="80">](https://play.google.com/store/apps/details?id=universe.constellation.orion.viewer)
+[Upstream Play listing](https://play.google.com/store/apps/details?id=universe.constellation.orion.viewer)
 
-### App usage analytics
-
-From version `0.91.0` Orion Viewer automatically collects app crashes and app usage statistics to improve application quality.
-Orion Viewer doesn't collect any personal information (and doesn't pass it to any third parties).
+The upstream app’s analytics behavior does not apply to this offline Shomer build.
 
 ## Contribution
 
