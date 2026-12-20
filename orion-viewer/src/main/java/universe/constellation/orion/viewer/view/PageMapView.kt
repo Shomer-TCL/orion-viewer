@@ -56,6 +56,11 @@ class PageMapView @JvmOverloads constructor(
     val showsWholePage: Boolean
         get() = part.left <= 0f && part.top <= 0f && part.right >= 1f && part.bottom >= 1f
 
+    internal fun resetViewport() {
+        part.set(0f, 0f, 1f, 1f)
+        invalidate()
+    }
+
     /** [visible] is the part of the page on the screen, in page pixels; the page is [width] x [height]. */
     fun update(visible: Rect?, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
@@ -81,10 +86,11 @@ class PageMapView @JvmOverloads constructor(
         } else {
             MeasureSpec.getSize(heightMeasureSpec)
         }
-        val frameHeight = height - paddingTop - paddingBottom
+        val frameHeight = (height - paddingTop - paddingBottom).coerceAtLeast(0)
         //very wide or very tall pages stay a readable shape
         val frameWidth = (frameHeight * aspect.coerceIn(0.4f, 2.5f)).toInt()
-        setMeasuredDimension(frameWidth + paddingLeft + paddingRight, height)
+        val desiredWidth = frameWidth + paddingLeft + paddingRight
+        setMeasuredDimension(resolveSize(desiredWidth, widthMeasureSpec), height)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -104,15 +110,19 @@ class PageMapView @JvmOverloads constructor(
         //at high zoom the part is smaller than a pixel: grown around its center, within the frame
         val minSide = MIN_PART_DP * density
         val isTiny = drawnPart.width() < minSide || drawnPart.height() < minSide
-        if (drawnPart.width() < minSide) {
-            val left = (drawnPart.centerX() - minSide / 2).coerceIn(frame.left, frame.right - minSide)
+        val minWidth = minOf(minSide, frame.width())
+        val minHeight = minOf(minSide, frame.height())
+        if (drawnPart.width() < minWidth) {
+            val lastLeft = maxOf(frame.left, frame.right - minWidth)
+            val left = (drawnPart.centerX() - minWidth / 2).coerceIn(frame.left, lastLeft)
             drawnPart.left = left
-            drawnPart.right = left + minSide
+            drawnPart.right = minOf(frame.right, left + minWidth)
         }
-        if (drawnPart.height() < minSide) {
-            val top = (drawnPart.centerY() - minSide / 2).coerceIn(frame.top, frame.bottom - minSide)
+        if (drawnPart.height() < minHeight) {
+            val lastTop = maxOf(frame.top, frame.bottom - minHeight)
+            val top = (drawnPart.centerY() - minHeight / 2).coerceIn(frame.top, lastTop)
             drawnPart.top = top
-            drawnPart.bottom = top + minSide
+            drawnPart.bottom = minOf(frame.bottom, top + minHeight)
         }
         //a tiny part is solid: a half-transparent dot disappears
         canvas.drawRect(drawnPart, if (isTiny) solidPaint else partPaint)

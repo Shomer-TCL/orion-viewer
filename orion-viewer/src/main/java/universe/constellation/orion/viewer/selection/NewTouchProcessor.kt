@@ -1,6 +1,7 @@
 package universe.constellation.orion.viewer.selection
 
 import android.graphics.Point
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -8,9 +9,11 @@ import androidx.core.view.GestureDetectorCompat
 import androidx.dynamicanimation.animation.FlingAnimation
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import universe.constellation.orion.viewer.ContextAction
+import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.OrionViewerActivity
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.view.OrionDrawScene
+import universe.constellation.orion.viewer.view.PageLayoutManager
 import universe.constellation.orion.viewer.dpToPixels
 import universe.constellation.orion.viewer.prefs.GlobalOptions
 import kotlin.math.abs
@@ -34,6 +37,17 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
 
     private val minFlingDistance = activity.dpToPixels(32f)
 
+    protected class TouchOwner(
+        val controller: Controller?, val layout: PageLayoutManager?, val downTime: Long, val device: Int,
+    ) {
+        var interruptedFling = false
+        fun matches(e: MotionEvent) = downTime == e.downTime && device == e.deviceId
+    }
+
+    private var currentTouch: TouchOwner? = null
+    private var previousTouch: TouchOwner? = null
+    private var flingOwner: TouchOwner? = null
+
     private val property = object : FloatPropertyCompat<View>("doScroll") {
         var prevValue = 0f
 
@@ -43,7 +57,7 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
 
         override fun setValue(view2: View, value: Float) {
             val delta = prevValue - value
-            view.pageLayoutManager?.doScroll(0f, 0f, 0f, -delta)
+            flingOwner?.takeIf(::isLive)?.layout?.doScroll(0f, 0f, 0f, -delta)
             prevValue = value
         }
     }
@@ -56,6 +70,7 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
             .setMinValue(-20000f)
             .setFriction(0.5f)
             .setMaxValue(20000f)
+            .addEndListener { _, _, _, _ -> flingOwner = null }
 
     private val detector = GestureDetectorCompat(activity, this)
 
@@ -66,8 +81,6 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
     private val start0 = Point()
     private val last0 = Point()
 
-    private var isFlingActiveOnDown = false
-
     init {
         activity.globalOptions.LONG_TAP_ACTION.observe(activity) {
             detector.setIsLongpressEnabled(it != GlobalOptions.DISABLE)
@@ -76,10 +89,59 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
         detector.setOnDoubleTapListener(this)
     }
 
-    open fun onTouch(e: MotionEvent): Boolean {
+    protected fun isLive(owner: TouchOwner): Boolean =
+        owner.controller === activity.controller && owner.layout === view.pageLayoutManager &&
+            (owner.controller == null || owner.controller.rootJob.isActive) && !activity.isFinishing
+
+    protected fun activeTouch(): TouchOwner? = currentTouch?.takeIf(::isLive)
+
+    private fun ownerFor(e: MotionEvent, allowPrevious: Boolean = false): TouchOwner? =
+        activeTouch()?.takeIf { it.matches(e) }
+            ?: if (allowPrevious) previousTouch?.takeIf { it.matches(e) && isLive(it) } else null
+
+    protected fun admitTouch(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            previousTouch = activeTouch()
+            nextState = State.UNDEFINED
+            reset()
+            currentTouch = TouchOwner(activity.controller, view.pageLayoutManager, e.downTime, e.deviceId)
+        }
+        return ownerFor(e) != null
+    }
+
+    protected fun sendCancel(teardown: (MotionEvent) -> Unit) {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        try {
+            teardown(cancel)
+        } finally {
+            cancel.recycle()
+        }
+    }
+
+    // Invalidate detector callbacks as well as the visible/animated gesture's owner.
+    open fun invalidateTouchOwnership() {
+        currentTouch = null
+        previousTouch = null
+        flingOwner = null
+        flingAnim.cancel()
+        sendCancel { detector.onTouchEvent(it) }
+        nextState = State.UNDEFINED
+        reset()
+    }
+
+    open fun onTouch(e: MotionEvent): Boolean =
+        if (admitTouch(e)) dispatchTouch(e) else true
+
+    protected fun dispatchTouch(e: MotionEvent): Boolean {
         log("onTouch state = $state")
         var onTouchEvent = detector.onTouchEvent(e)
-        if (e.action == MotionEvent.ACTION_UP) {
+        if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            currentTouch = null
+            previousTouch = null
+            resetNextState()
+        }
+        if (e.actionMasked == MotionEvent.ACTION_UP) {
             if (state == State.MOVE) {
                 resetNextState()
                 onTouchEvent = true
@@ -118,8 +180,9 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
     }
 
     override fun onDown(e: MotionEvent): Boolean {
-        isFlingActiveOnDown = flingAnim.isRunning
-        if (isFlingActiveOnDown) {
+        val owner = ownerFor(e) ?: return false
+        owner.interruptedFling = flingAnim.isRunning
+        if (owner.interruptedFling) {
             flingAnim.cancel()
         }
 
@@ -133,13 +196,15 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
         velocityX: Float,
         velocityY: Float
     ): Boolean {
+        val owner = ownerFor(e2)?.takeIf { it.layout != null } ?: return false
         if (abs(velocityX) > abs(velocityY)) return false
-        if (e1 == null || abs(velocityY) < 500) return false
+        if (e1 == null || !owner.matches(e1) || abs(velocityY) < 500) return false
         val yDist = abs(e1.y - e2.y)
         if (abs(e1.x - e2.x) > yDist) return false
         if (yDist < minFlingDistance) return false
 
         flingAnim.cancel()
+        flingOwner = owner
         property.prevValue = 0f
         flingAnim.setStartVelocity(velocityY)
         flingAnim.start()
@@ -147,13 +212,16 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
     }
 
     override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+        val owner = ownerFor(e2) ?: return false
+        if (e1 != null && !owner.matches(e1)) return false
+        val layout = owner.layout ?: return false
         val enableTouchMove = activity.globalOptions.ENABLE_TOUCH_MOVE.value
         log("gesture: onScroll $enableTouchMove")
         if (!enableTouchMove) {
             return false
         }
         nextState = State.MOVE
-        view.pageLayoutManager?.doScroll(e2.x, e2.y, -distanceX, -distanceY) ?: return false
+        layout.doScroll(e2.x, e2.y, -distanceX, -distanceY)
         return true
     }
 
@@ -167,25 +235,25 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
         if (activity.globalOptions.DOUBLE_TAP_ACTION.value != GlobalOptions.DISABLE) {
-            return processSingleTap(e, "onSingleTapConfirmed")
+            return processSingleTap(e, "onSingleTapConfirmed", allowPrevious = true)
         }
         return false
     }
 
-    private fun processSingleTap(e: MotionEvent, msg: String): Boolean {
-        if (isFlingActiveOnDown) {
-            return true
-        }
+    private fun processSingleTap(e: MotionEvent, msg: String, allowPrevious: Boolean = false): Boolean {
+        val owner = ownerFor(e, allowPrevious) ?: return false
+        if (owner.interruptedFling) return true
 
         log("processSingleTap: $msg")
-        resetNextState()
+        if (activeTouch() === owner) resetNextState()
         doAction(ContextAction.TAP_ACTION, e, ClickType.SHORT)
         return true
     }
 
     override fun onDoubleTap(e: MotionEvent): Boolean {
+        if (ownerFor(e, allowPrevious = true) == null) return false
         if (activity.globalOptions.DOUBLE_TAP_ACTION.value == GlobalOptions.DISABLE) {
-            return processSingleTap(e, "onDoubleTap skipped")
+            return processSingleTap(e, "onDoubleTap skipped", allowPrevious = true)
         }
 
         log("gesture: onDoubleTap")
@@ -199,9 +267,8 @@ open class NewTouchProcessor(val view: OrionDrawScene, val activity: OrionViewer
     }
 
     override fun onLongPress(e: MotionEvent) {
-        if (isFlingActiveOnDown) {
-            return
-        }
+        val owner = ownerFor(e) ?: return
+        if (owner.interruptedFling) return
 
         log("gesture: onLongPress $state $nextState")
         if (state != State.UNDEFINED) return

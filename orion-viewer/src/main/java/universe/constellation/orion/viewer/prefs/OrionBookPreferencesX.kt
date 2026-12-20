@@ -1,13 +1,16 @@
 package universe.constellation.orion.viewer.prefs
 
 import android.annotation.SuppressLint
+import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.os.Bundle
 import android.text.InputType
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceScreen
+import androidx.preference.SeekBarPreference
 import universe.constellation.orion.viewer.PageNumbering
 import universe.constellation.orion.viewer.OrionBaseActivity
 import universe.constellation.orion.viewer.R
@@ -19,9 +22,29 @@ import universe.constellation.orion.viewer.prefs.GlobalOptions.Companion.DEFAULT
 
 
 class OrionBookPreferencesActivityX : OrionBaseActivity() {
+    private val ownerToken by lazy { intent.getStringExtra(BOOK_OPTIONS_TOKEN) }
+
+    internal fun resolveBookOptions(): BookOptionsOwner? {
+        val token = ownerToken ?: return null
+        return (applicationContext as OrionApplication).viewActivity?.resolveBookPreferences(token)
+    }
+
+    companion object {
+        const val BOOK_OPTIONS_TOKEN = "book_options_token"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (resolveBookOptions() == null) finish()
+    }
+
     @SuppressLint("MissingSuperCall")
     override fun onCreate(savedInstanceState: Bundle?) {
         onOrionCreate(savedInstanceState, R.layout.activity_with_fragment, true, true)
+        if (resolveBookOptions() == null) {
+            finish()
+            return
+        }
         if (savedInstanceState == null) {
             supportFragmentManager
                 .beginTransaction()
@@ -33,17 +56,23 @@ class OrionBookPreferencesActivityX : OrionBaseActivity() {
 
 class OrionBookPreferencesFragment : DSLPreferenceFragment() {
 
+    private var globalPreferenceSource: SharedPreferences? = null
     private val onSharedPreferenceChangeListener: OnSharedPreferenceChangeListener =
         OnSharedPreferenceChangeListener { preference, key ->
+            if (preference == null || preference !== globalPreferenceSource || key == null) {
+                return@OnSharedPreferenceChangeListener
+            }
             val context = context ?: return@OnSharedPreferenceChangeListener
-            if (preference == null) return@OnSharedPreferenceChangeListener
-            if (BookPreferenceKeyX.key2Operation[key] != null) {
-                val dataStore = createDataStore(context)
-                //seek bars and the page layout store ints, lists strings
-                when (val value = preference.all[key]) {
-                    is Int -> dataStore.putInt(key, value)
-                    else -> dataStore.putString(key, value as String?)
-                }
+            if (key !in BookPreferenceKeyX.key2Operation) return@OnSharedPreferenceChangeListener
+            val value = preference.all[key]
+            // Only a value matching a displayed global option can be forwarded to the current book.
+            // A removed or wrongly typed setting is not a deliberate replacement for a book value.
+            when (findPreference<Preference>(key)) {
+                is SeekBarPreference, is IntListPreferenceWithIcons ->
+                    createDataStore(context).putInt(key, value as? Int ?: return@OnSharedPreferenceChangeListener)
+                is ListPreference ->
+                    createDataStore(context).putString(key, value as? String ?: return@OnSharedPreferenceChangeListener)
+                else -> Unit
             }
         }
 
@@ -51,7 +80,8 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
         val isGeneral = requireActivity() is OrionPreferenceActivityX
 
         if (!isGeneral) {
-            preferenceManager.preferenceDataStore = createDataStore(requireContext())
+            val activity = requireActivity() as? OrionBookPreferencesActivityX
+            preferenceManager.preferenceDataStore = createOwnedBookDataStore(requireContext()) { activity?.resolveBookOptions() }
         }
 
         rootScreen(requireContext(), isGeneral) {
@@ -62,18 +92,19 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
 
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
         super.onViewStateRestored(savedInstanceState)
-        val isGeneral = requireActivity() is OrionPreferenceActivityX
-        if (isGeneral) {
-            preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
+        val next = if (requireActivity() is OrionPreferenceActivityX) preferenceManager.sharedPreferences else null
+        if (globalPreferenceSource !== next) {
+            globalPreferenceSource?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
+            globalPreferenceSource = next
+            next?.registerOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
         }
     }
 
     override fun onDestroyView() {
+        val previous = globalPreferenceSource
+        globalPreferenceSource = null
+        previous?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
         super.onDestroyView()
-        val isGeneral = requireActivity() is OrionPreferenceActivityX
-        if (isGeneral) {
-            preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(onSharedPreferenceChangeListener)
-        }
     }
 
     companion object {
@@ -82,12 +113,31 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
          * the page being read: no arithmetic, and it stays right for scanned spreads.
          */
         private fun DSLPreferenceFragment.pageNumberingPreferences(group: PreferenceGroup) {
-            val app = requireContext().applicationContext as OrionApplication
-            val store = createDataStore(requireContext())
+            val activity = requireActivity() as? OrionBookPreferencesActivityX ?: return
+            val owner = activity.resolveBookOptions() ?: return
+            val store = createOwnedBookDataStore(requireContext(), activity::resolveBookOptions)
 
-            fun docPage() = app.viewActivity?.controller?.currentPage ?: app.currentBookParameters?.pageNumber ?: 0
+            fun docPage() = if (owner.isCurrent()) owner.controller.currentPage else owner.info.pageNumber
+            var editedPage = docPage()
             fun numbering(pagesPerSheet: Int = store.getInt(PAGES_PER_SHEET.prefKey, 1)) =
                 PageNumbering(store.getInt(LOGICAL_PAGE_OFFSET.prefKey, 0), pagesPerSheet)
+            fun plainNumber(docPage: Int, value: PageNumbering): Long =
+                docPage.toLong() * (if (value.isSpread) 2L else 1L) + 1L
+            val intRange = Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+            fun checkedOffset(candidate: Long, value: PageNumbering, pageCount: Int): Int? {
+                if (pageCount <= 0 || candidate !in intRange) return null
+                val lastPlain = plainNumber(pageCount - 1, value) + (if (value.isSpread) 1L else 0L)
+                if (1L + candidate !in intRange || lastPlain + candidate !in intRange) return null
+                // Roman labels derive from an unshifted Int even when their stored number is <= 0.
+                if (minOf(lastPlain, -candidate) > Int.MAX_VALUE.toLong()) return null
+                return candidate.toInt()
+            }
+
+            fun rejectNumbering(): Boolean {
+                activity.showFastMessage(pref_book_page_numbering_out_of_range)
+                return false
+            }
+
             fun refreshNumberingSummary() {
                 //setting the provider is the public way to make the preference re-read it
                 findPreference<EditTextPreference>(LOGICAL_PAGE_OFFSET.prefKey)?.let { it.summaryProvider = it.summaryProvider }
@@ -105,14 +155,27 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                     entryValues = arrayOf("1", "2")
 
                     setOnPreferenceChangeListener { _, newValue ->
+                        if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val old = numbering()
                         val new = numbering((newValue as String).toInt())
-                        if (old.offset != 0 && old.isSpread != new.isSpread) {
-                            //the offset counts book pages: keep the numbers the user has set up for the current page
-                            store.putInt(LOGICAL_PAGE_OFFSET.prefKey, new.offsetFor(docPage(), old.firstOn(docPage())))
+                        if (old.isSpread != new.isSpread) {
+                            val page = docPage()
+                            val pageCount = owner.controller.pageCount
+                            if (page !in 0 until pageCount) return@setOnPreferenceChangeListener rejectNumbering()
+                            val candidate = if (old.offset == 0) {
+                                0L
+                            } else {
+                                // Preserve the leading label without reusing a wrapped legacy value.
+                                val printed = plainNumber(page, old) + old.offset.toLong()
+                                if (printed !in intRange) return@setOnPreferenceChangeListener rejectNumbering()
+                                printed - plainNumber(page, new)
+                            }
+                            val offset = checkedOffset(candidate, new, pageCount)
+                                ?: return@setOnPreferenceChangeListener rejectNumbering()
+                            if (old.offset != 0) store.putInt(LOGICAL_PAGE_OFFSET.prefKey, offset)
                         }
                         //the new value is stored after the listener
-                        view?.post { refreshNumberingSummary() }
+                        view?.post { if (owner.isCurrent()) refreshNumberingSummary() }
                         true
                     }
                 }
@@ -129,21 +192,28 @@ class OrionBookPreferencesFragment : DSLPreferenceFragment() {
                     }
 
                     setOnBindEditTextListener { editText ->
+                        editedPage = docPage()
                         editText.inputType = InputType.TYPE_CLASS_NUMBER
-                        editText.setText(numbering().firstOn(docPage()).takeIf { it >= 1 }?.toString() ?: "")
+                        editText.setText(numbering().firstOn(editedPage).takeIf { it >= 1 }?.toString() ?: "")
                         editText.selectAll()
                     }
 
                     setOnPreferenceChangeListener { _, newValue ->
+                        if (!owner.isCurrent()) return@setOnPreferenceChangeListener false
                         val text = (newValue as String).trim()
-                        val printedNumber = text.toIntOrNull()
-                        if (text.isEmpty() || printedNumber != null) {
-                            store.putInt(
-                                LOGICAL_PAGE_OFFSET.prefKey,
-                                if (printedNumber == null) 0 else numbering().offsetFor(docPage(), printedNumber)
-                            )
-                            refreshNumberingSummary()
+                        val value = numbering()
+                        val pageCount = owner.controller.pageCount
+                        val candidate = if (text.isEmpty()) {
+                            0L
+                        } else {
+                            val printed = text.toIntOrNull() ?: return@setOnPreferenceChangeListener rejectNumbering()
+                            if (editedPage !in 0 until pageCount) return@setOnPreferenceChangeListener rejectNumbering()
+                            printed.toLong() - plainNumber(editedPage, value)
                         }
+                        val offset = checkedOffset(candidate, value, pageCount)
+                            ?: return@setOnPreferenceChangeListener rejectNumbering()
+                        store.putInt(LOGICAL_PAGE_OFFSET.prefKey, offset)
+                        refreshNumberingSummary()
                         false
                     }
                 }

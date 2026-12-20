@@ -31,8 +31,8 @@ data class DocPlace(val page: Int, val xFraction: Float = 0f, val yFraction: Flo
             if (parts.size != 3) return null
             return DocPlace(
                 parts[0].toIntOrNull() ?: return null,
-                parts[1].toFloatOrNull() ?: return null,
-                parts[2].toFloatOrNull() ?: return null
+                parts[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null,
+                parts[2].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
             )
         }
     }

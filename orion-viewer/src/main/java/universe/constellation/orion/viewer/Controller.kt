@@ -26,6 +26,8 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Build
 import android.util.DisplayMetrics
+import android.graphics.RectF
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,9 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,20 +55,79 @@ import universe.constellation.orion.viewer.document.withPage
 import universe.constellation.orion.viewer.layout.CropMargins
 import universe.constellation.orion.viewer.layout.LayoutPosition
 import universe.constellation.orion.viewer.layout.LayoutStrategy
+import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy
 import universe.constellation.orion.viewer.util.ColorUtil
+import universe.constellation.orion.viewer.view.CorePageView
+import universe.constellation.orion.viewer.view.getPageInfo
 import universe.constellation.orion.viewer.view.PageLayoutManager
 import universe.constellation.orion.viewer.view.PageView
 import universe.constellation.orion.viewer.view.ViewDimensionAware
+import java.util.concurrent.atomic.AtomicBoolean
 
 class Controller(
     val activity: OrionViewerActivity,
     val document: Document,
     val layoutStrategy: LayoutStrategy,
     val rootJob: Job = Job(),
-    val context: CoroutineDispatcher = Dispatchers.Default
+    val context: CoroutineDispatcher = Dispatchers.Default,
+    private val contentCopyLease: java.io.Closeable? = null,
 ) : ViewDimensionAware {
 
     val scope = CoroutineScope(context + rootJob)
+
+    // Release work must drain even when the reader root cancels rendering and data work.
+    private val pageFinalization = SupervisorJob()
+    private val pageFinalizationScope = CoroutineScope(context + pageFinalization)
+    private val destroyStarted = AtomicBoolean(false)
+
+    class SearchHit(val searchBoxes: Array<RectF>, val info: PageInfo)
+
+    interface SearchObserver {
+        fun progress(page: Int)
+        fun complete(hit: SearchHit?, failed: Boolean)
+    }
+
+    // Search owns page adapters only while its controller-owned job is running.
+    // Document teardown joins rootJob, including each search and its crop/data children.
+    fun launchDocumentSearch(text: String, start: Int, step: Int, layout: SimpleLayoutStrategy,
+                             observer: SearchObserver): Job = scope.launch {
+        val hit = try {
+            var found: SearchHit? = null
+            var index = start
+            while (index in 0 until document.pageCount) {
+                ensureActive()
+                withContext(Dispatchers.Main.immediate) { observer.progress(index) }
+                val page = document.getOrCreatePageAdapter(index)
+                try {
+                    val boxes = page.searchText(text)
+                    if (!boxes.isNullOrEmpty()) {
+                        ensureActive()
+                        val pageOwner = Job(coroutineContext[Job])
+                        try {
+                            page.readPageDataForRendering()
+                            val pageView = CorePageView(index, document, this@Controller, pageOwner, page)
+                            val info = pageView.getPageInfo(layout)
+                            found = SearchHit(Array(boxes.size) { RectF(boxes[it]) }, info)
+                        } finally {
+                            withContext(NonCancellable) { pageOwner.cancelAndJoin() }
+                        }
+                    }
+                } finally {
+                    page.destroy()
+                }
+                if (found != null) break
+                index += step
+            }
+            found
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Document search failed: " + e.javaClass.simpleName)
+            withContext(Dispatchers.Main.immediate) { observer.complete(null, true) }
+            return@launch
+        }
+        withContext(Dispatchers.Main.immediate) { observer.complete(hit, false) }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val renderingDispatcher = Dispatchers.Default.limitedParallelism(
@@ -98,7 +162,7 @@ class Controller(
     var cropPadding = 5
 
     init {
-        log("Creating controller for `$document`")
+        log("Creating reader controller: " + document.javaClass.simpleName)
         listener = object : DocumentViewAdapter() {
             override fun renderingParametersChanged() {
                 log("viewParametersChanged")
@@ -126,7 +190,7 @@ class Controller(
      */
     @JvmOverloads
     fun goTo(place: DocPlace, kind: NavKind = NavKind.JUMP): PageView? {
-        log("Controller goTo $document $place: $kind")
+        log("Controller goTo " + place + ": " + kind)
         val current = currentPlace()
         val remember = when (kind) {
             NavKind.JUMP -> true
@@ -180,8 +244,14 @@ class Controller(
 
     /** Reopens the document where it was closed: the saved pixel offsets and page mode are used as is. */
     fun restorePosition(info: LastPageInfo): PageView? {
-        log("Controller restorePosition $document ${info.pageNumber}: ${info.newOffsetX} ${info.newOffsetY}")
-        return pageLayoutManager.renderPageAt(info.pageNumber, -info.newOffsetX, -info.newOffsetY, info.isSinglePageMode)
+        val count = pageCount
+        if (count <= 0) return null
+        val restoredPage = info.pageNumber.coerceIn(0, count - 1)
+        if (restoredPage != info.pageNumber) {
+            return pageLayoutManager.renderPageAtStart(restoredPage, info.isSinglePageMode)
+        }
+        log("Controller restorePosition " + info.pageNumber + ": " + info.newOffsetX + " " + info.newOffsetY)
+        return pageLayoutManager.renderPageAt(restoredPage, -info.newOffsetX, -info.newOffsetY, info.isSinglePageMode)
     }
 
     fun navigateBack(): Boolean = navigateHistory { history.back(it) }
@@ -211,7 +281,7 @@ class Controller(
     /** Follows the link under the scene point; false when there is none. */
     fun openLinkAt(x: Float, y: Float): Boolean {
         val link = findLinkAt(x, y) ?: return false
-        log("Following $link")
+        log("Following reader link: " + (if (link.target is LinkTarget.Internal) "internal" else "external"))
         followLink(link)
         return true
     }
@@ -285,21 +355,52 @@ class Controller(
     val margins: CropMargins
         get() = layoutStrategy.margins
 
-    fun destroy() {
-        activity.subscriptionManager.unSubscribe(listener)
-        activity.view.pageLayoutManager = null
-
-        if (::pageLayoutManager.isInitialized)
-            pageLayoutManager.destroy()
-
-        GlobalScope.launch(Dispatchers.Default) {
-            log("Destroying controller for $document...")
-            rootJob.cancelAndJoin()
-            if (context != Dispatchers.Default && context is ExecutorCoroutineDispatcher) {
-                context.close()
+    internal fun finalizePage(release: suspend () -> Unit) {
+        pageFinalizationScope.launch {
+            try {
+                release()
+            } catch (e: Exception) {
+                log("Couldn't release reader page: " + e.javaClass.simpleName)
             }
-            document.destroy()
-            bitmapCache.free()
+        }
+    }
+
+    fun destroy() {
+        if (!destroyStarted.compareAndSet(false, true)) return
+        try {
+            try {
+                activity.subscriptionManager.unSubscribe(listener)
+            } finally {
+                if (::pageLayoutManager.isInitialized) {
+                    try {
+                        if (activity.view.pageLayoutManager === pageLayoutManager) {
+                            activity.view.pageLayoutManager = null
+                        }
+                    } finally {
+                        pageLayoutManager.destroy()
+                    }
+                }
+            }
+        } finally {
+            // Layout teardown enqueues each remaining page before we close admissions.
+            pageFinalization.complete()
+            GlobalScope.launch(Dispatchers.Default) {
+                log("Destroying reader controller: " + document.javaClass.simpleName)
+                rootJob.cancelAndJoin()
+                pageFinalization.join()
+                try {
+                    try {
+                        if (context != Dispatchers.Default && context is ExecutorCoroutineDispatcher) {
+                            context.close()
+                        }
+                    } finally {
+                        document.destroy()
+                    }
+                } finally {
+                    contentCopyLease?.close()
+                    bitmapCache.free()
+                }
+            }
         }
     }
 

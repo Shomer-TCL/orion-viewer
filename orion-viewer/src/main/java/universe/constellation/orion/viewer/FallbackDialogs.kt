@@ -20,10 +20,8 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.FallbackDialogs.Companion.saveFileByUri
-import universe.constellation.orion.viewer.Permissions.checkAndRequestStorageAccessPermissionOrReadOne
 import universe.constellation.orion.viewer.Permissions.hasReadStoragePermission
 import universe.constellation.orion.viewer.analytics.FALLBACK_DIALOG
-import universe.constellation.orion.viewer.analytics.PERMISSION_ASKED
 import universe.constellation.orion.viewer.android.isAtLeastKitkat
 import universe.constellation.orion.viewer.android.isContentScheme
 import universe.constellation.orion.viewer.filemanager.OrionFileManagerActivity
@@ -149,7 +147,8 @@ open class FallbackDialogs {
          }
 
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-             builder.setOnDismissListener { _ ->
+             builder.setOnDismissListener { dialog ->
+                 activity.fallbackWindowDismissed(dialog)
                  activity.analytics.dialog(FALLBACK_DIALOG, false)
              }
          }
@@ -174,10 +173,13 @@ open class FallbackDialogs {
         uri: Uri,
         intent: Intent
     ) {
+        if (!activity.ownsFallbackWindow(intent, alertDialog)) {
+            alertDialog.dismiss()
+            return
+        }
         when (id) {
             R.string.fileopen_permissions_grant_read -> {
-                activity.reportPermission(PERMISSION_ASKED)
-                activity.checkAndRequestStorageAccessPermissionOrReadOne(Permissions.ASK_READ_PERMISSION_FOR_BOOK_OPEN)
+                activity.requestBookStorageAccess(intent)
                 alertDialog.dismiss()
             }
 
@@ -236,10 +238,10 @@ open class FallbackDialogs {
             originalContentUri: Uri,
             targetFileUri: Uri,
             handler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, exception ->
-                exception.printStackTrace()
+                log(exception.safeDocumentDiagnostic())
                 if (exception is SourceUnavailableException) {
                     //nothing to report: the other app has withdrawn the file
-                    analytics.logWarning(exception.message!!)
+                    analytics.logWarning("Document source no longer available")
                     createThemedAlertBuilder()
                         .setTitle(R.string.fileopen_source_unavailable)
                         .setMessage(exception.message)
@@ -255,17 +257,31 @@ open class FallbackDialogs {
                     )
                 }
             },
-            afterCopy: () -> Unit = {},
+            afterCopy: suspend () -> Unit = {},
+            shouldDeliver: () -> Boolean = { true },
+            onFinished: suspend () -> Unit = {},
             callbackAction: () -> Unit
         ) {
             val res = this.orionApplication.idlingRes
             res.busy()
 
-            GlobalScope.launch(Dispatchers.Main + handler) {
-                val progressBar = ProgressDialog(this@saveFileByUri)
-                progressBar.isIndeterminate = true
-                progressBar.show()
+            GlobalScope.launch(Dispatchers.Main + CoroutineExceptionHandler { context, exception ->
+                if (shouldDeliver()) handler.handleException(context, exception)
+            }) {
+                if (!shouldDeliver()) {
+                    try {
+                        onFinished()
+                    } finally {
+                        res.free()
+                    }
+                    return@launch
+                }
+                var progressBar: ProgressDialog? = null
                 try {
+                    val progress = ProgressDialog(this@saveFileByUri)
+                    progressBar = progress
+                    progress.isIndeterminate = true
+                    progress.show()
                     withContext(Dispatchers.IO) {
                         (openSource(originalContentUri)?.use { input ->
                             contentResolver.openOutputStream(targetFileUri)?.use { output ->
@@ -274,10 +290,17 @@ open class FallbackDialogs {
                         } ?: error("Can't read file data: $originalContentUri"))
                         afterCopy()
                     }
-                    callbackAction()
+                    if (shouldDeliver()) callbackAction()
                 } finally {
-                    progressBar.dismiss()
-                    res.free()
+                    try {
+                        progressBar?.dismiss()
+                    } finally {
+                        try {
+                            onFinished()
+                        } finally {
+                            res.free()
+                        }
+                    }
                 }
             }
         }
@@ -317,6 +340,10 @@ private fun saveContentInTmpFile(
     activity: Activity,
     fileInfo: FileInfo?
 ) {
+    if (!myActivity.ownsOpenRequest(intent)) {
+        dialog.dismiss()
+        return
+    }
     val extension = myActivity.contentResolver.getFileExtension(intent)
     if (extension == null) {
         dialog.dismiss()
@@ -329,18 +356,62 @@ private fun saveContentInTmpFile(
         return
     }
 
-    val toFile = activity.createTmpFile(fileInfo, extension)
-
-    myActivity.saveFileByUri(intent, uri, toFile.toUri(), afterCopy = { myActivity.onTmpCopyComplete(toFile, fileInfo) }) {
-        dialog.dismiss()
-        myActivity.onNewIntentInternal(
-            Intent(Intent.ACTION_VIEW).apply {
-                setClass(myActivity.applicationContext, OrionViewerActivity::class.java)
-                data = Uri.fromFile(toFile)
-                addCategory(Intent.CATEGORY_DEFAULT)
-                putExtra(OrionViewerActivity.USER_INTENT, false)
+    val owner = myActivity.beginTemporaryCopy(intent)
+    GlobalScope.launch(Dispatchers.Main) {
+        if (!myActivity.ownsTemporaryCopy(owner)) {
+            myActivity.finishTemporaryCopy(owner)
+            return@launch
+        }
+        val stage = try {
+            withContext(Dispatchers.IO) { activity.createContentCopyStage() }
+        } catch (e: IOException) {
+            if (myActivity.ownsTemporaryCopy(owner)) {
+                dialog.dismiss()
+                myActivity.showErrorReportDialog(
+                    R.string.error_on_file_saving_title, R.string.error_on_file_saving_title,
+                    intent, "", e,
+                )
             }
-        )
+            myActivity.finishTemporaryCopy(owner)
+            return@launch
+        }
+        var published: Pair<File, java.io.Closeable>? = null
+        myActivity.saveFileByUri(
+            intent, uri, stage.toUri(),
+            afterCopy = {
+                // Main owns the Viewer state; the atomic claim is made under the IO cache lock.
+                val mayPublish = withContext(Dispatchers.Main.immediate) {
+                    myActivity.ownsTemporaryCopy(owner)
+                }
+                if (mayPublish) {
+                    published = myActivity.publishContentCopy(stage, fileInfo, extension, owner::claimPublication)
+                }
+            },
+            shouldDeliver = { myActivity.ownsTemporaryCopy(owner) },
+            onFinished = {
+                myActivity.finishTemporaryCopy(owner)
+                withContext(Dispatchers.IO) {
+                    try {
+                        published?.second?.close()
+                    } finally {
+                        runCatching { stage.delete() }
+                    }
+                }
+            },
+        ) {
+            val (toFile, reservation) = published ?: return@saveFileByUri
+            dialog.dismiss()
+            myActivity.openReservedCopy(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setClass(myActivity.applicationContext, OrionViewerActivity::class.java)
+                    data = Uri.fromFile(toFile)
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    putExtra(OrionViewerActivity.USER_INTENT, false)
+                },
+                reservation,
+            )
+            published = null
+        }
     }
 }
 
@@ -348,7 +419,8 @@ private fun saveContentInTmpFile(
 
 
 @RequiresApi(Build.VERSION_CODES.KITKAT)
-private fun sendCreateFileRequest(activity: Activity, fileInfo: FileInfo?, readIntent: Intent) {
+private fun sendCreateFileRequest(activity: OrionViewerActivity, fileInfo: FileInfo?, readIntent: Intent) {
+    if (!activity.ownsOpenRequest(readIntent)) return
     val createFileIntent = Intent(Intent.ACTION_CREATE_DOCUMENT)
     createFileIntent.addCategory(Intent.CATEGORY_OPENABLE)
     val mimeType = readIntent.type ?: readIntent.data?.let {
@@ -360,7 +432,7 @@ private fun sendCreateFileRequest(activity: Activity, fileInfo: FileInfo?, readI
     fileInfo?.name?.let {
         createFileIntent.putExtra(Intent.EXTRA_TITLE, it)
     }
-    activity.startActivityForResult(createFileIntent, OrionViewerActivity.SAVE_FILE_RESULT)
+    activity.launchSaveAs(readIntent, createFileIntent)
 }
 
 

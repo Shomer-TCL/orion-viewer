@@ -1,5 +1,6 @@
 package universe.constellation.orion.viewer.dialog;
 
+import static universe.constellation.orion.viewer.LoggerKt.isTraceEnabled;
 import static universe.constellation.orion.viewer.LoggerKt.log;
 import static universe.constellation.orion.viewer.UtilKt.toAbsoluteRect;
 
@@ -25,11 +26,11 @@ import android.widget.EditText;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.DialogFragment;
 
-import com.artifex.mupdfdemo.SearchTaskResult;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import kotlin.Unit;
 import universe.constellation.orion.viewer.Controller;
 import universe.constellation.orion.viewer.DocPlaceKt;
 import universe.constellation.orion.viewer.LastPageInfo;
@@ -37,7 +38,7 @@ import universe.constellation.orion.viewer.NavKind;
 import universe.constellation.orion.viewer.OrionViewerActivity;
 import universe.constellation.orion.viewer.PageWalker;
 import universe.constellation.orion.viewer.R;
-import universe.constellation.orion.viewer.document.Page;
+import universe.constellation.orion.viewer.dpad.OkHold;
 import universe.constellation.orion.viewer.layout.LayoutPosition;
 import universe.constellation.orion.viewer.layout.LayoutStrategy;
 import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy;
@@ -62,9 +63,10 @@ public class SearchDialog extends DialogFragment {
 
     private volatile int lastDirectionOnSearch = 0;
 
-    private volatile Page lastPage;
+    private OrionDrawScene searchScene;
 
     private EditText searchField;
+    private OkHold centerPress;
 
     private final SearchResultRenderer lastSearchResultRenderer = new SearchResultRenderer();
 
@@ -82,6 +84,12 @@ public class SearchDialog extends DialogFragment {
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         Dialog dialog = requireDialog();
         dialog.setCanceledOnTouchOutside(true);
+        OrionViewerActivity orionViewerActivity = requireOrionActivity();
+        final Controller controller = orionViewerActivity.getController();
+        if (controller == null) {
+            dismissAllowingStateLoss();
+            return null;
+        }
 
 
         Window window = dialog.getWindow();
@@ -89,7 +97,6 @@ public class SearchDialog extends DialogFragment {
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         WindowManager.LayoutParams wlp = window.getAttributes();
         wlp.gravity = Gravity.TOP;
-        OrionViewerActivity orionViewerActivity = requireOrionActivity();
         int toolbarHeight = orionViewerActivity.isNewUI() ? 0 : orionViewerActivity.getToolbar().getHeight();
         wlp.y = toolbarHeight + 5;
 
@@ -98,8 +105,6 @@ public class SearchDialog extends DialogFragment {
 
         dialog.setContentView(R.layout.search_dialog);
         View resultView = super.onCreateView(inflater, container, savedInstanceState);
-
-        final Controller controller = orionViewerActivity.getController();
 
         searchField = dialog.findViewById(R.id.searchText);
         searchField.getBackground().setAlpha(ALPHA);
@@ -115,7 +120,7 @@ public class SearchDialog extends DialogFragment {
                 //text view performs the editor action on it and searches once more
                 boolean isEnterKey = event.getKeyCode() == KeyEvent.KEYCODE_ENTER
                         || event.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER;
-                if (isEnterKey && event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (isEnterKey && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     doSearch(searchField, controller.getCurrentPage(), +1, controller);
                 }
                 return isEnterKey;
@@ -140,13 +145,27 @@ public class SearchDialog extends DialogFragment {
 
         //Shomer copy: keypad. OK searches (or goes to the next hit), Down/Up go to the next/previous hit;
         //Left/Right and every other key stay with the text field
-        searchField.setOnKeyListener((v, keyCode, event) -> {
+        final EditText ownedField = searchField;
+        final OkHold ownedCenterPress = new OkHold();
+        centerPress = ownedCenterPress;
+        ownedCenterPress.bindTo(ownedField);
+        ownedField.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    doSearch(searchField, controller.getCurrentPage(), +1, controller);
-                }
+                ownedCenterPress.onKey(event, () -> {
+                    if (!ownsCenterPress(ownedCenterPress, ownedField, controller)) return null;
+                    return new OkHold.Target(
+                            () -> ownsCenterPress(ownedCenterPress, ownedField, controller),
+                            () -> {
+                                doSearch(ownedField, controller.getCurrentPage(), +1, controller);
+                                return Unit.INSTANCE;
+                            },
+                            null,
+                            () -> Unit.INSTANCE
+                    );
+                });
                 return true;
             }
+            ownedCenterPress.clear();
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     doSearch(searchField, controller.getCurrentPage(), keyCode == KeyEvent.KEYCODE_DPAD_DOWN ? +1 : -1, controller);
@@ -156,22 +175,21 @@ public class SearchDialog extends DialogFragment {
             return false;
         });
 
-        OrionDrawScene view = orionViewerActivity.getView();
-        view.addTask(lastSearchResultRenderer);
+        searchScene = orionViewerActivity.getView();
+        searchScene.addTask(lastSearchResultRenderer);
 
-        myTask = new SearchTask(getActivity(), controller) {
+        myTask = new SearchTask(orionViewerActivity, controller) {
             @Override
-            protected void onResult(boolean isSuccessful, SearchTaskResult result) {
+            protected void onResult(Controller.SearchHit result) {
                 boolean forward = lastDirectionOnSearch == +1;
                 LayoutPosition position = new LayoutPosition();
                 LayoutStrategy layoutStrategy = controller.getLayoutStrategy();
                 PageWalker walker = layoutStrategy.getWalker();
-                layoutStrategy.reset(position, result.info, forward);
+                layoutStrategy.reset(position, result.getInfo(), forward);
 
                 List<SubBatch> subBatches = prepareResults(result, forward, position, walker, layoutStrategy);
                 lastPosition = forward ? 0 : subBatches.size() - 1;
                 screens = subBatches;
-                lastPage = result.page;
 
                 SubBatch toShow = subBatches.get(lastPosition);
                 toShow.active += lastDirectionOnSearch;
@@ -179,33 +197,37 @@ public class SearchDialog extends DialogFragment {
             }
 
             @NonNull
-            private List<SubBatch> prepareResults(SearchTaskResult result, boolean forward, LayoutPosition position, PageWalker walker, LayoutStrategy layoutStrategy) {
+            private List<SubBatch> prepareResults(Controller.SearchHit result, boolean forward, LayoutPosition position, PageWalker walker, LayoutStrategy layoutStrategy) {
                 List<SubBatch> screens = new ArrayList<>();
-                RectF[] searchBoxes = result.searchBoxes;
+                RectF[] searchBoxes = result.getSearchBoxes();
+                final boolean trace = isTraceEnabled();
 
                 for (RectF searchBox : searchBoxes) {
-                    log("Scaling rect " + searchBox);
+                    if (trace) log("Scaling rect " + searchBox);
                     Util.scale(searchBox, position.getDocZoom());
                 }
 
                 RectF temp = new RectF();
                 do {
-                    SubBatch sb = new SubBatch();
-                    sb.lp = position.deepCopy();
+                    SubBatch sb = null;
                     RectF screenArea = toAbsoluteRect(position);
-                    log("Area " + screenArea);
+                    if (trace) log("Area " + screenArea);
                     for (RectF searchBox : searchBoxes) {
                         float square1 = searchBox.width() * searchBox.height();
                         if (temp.setIntersect(searchBox, screenArea)) {
-                            log("Rect " + searchBox);
+                            if (trace) log("Rect " + searchBox);
                             float square2 = temp.width() * temp.height();
                             if (square2 >= square1 / 9) { /*33%*/
+                                if (sb == null) {
+                                    sb = new SubBatch();
+                                    sb.lp = position.deepCopy();
+                                }
                                 sb.rects.add(searchBox);
                             }
                         }
                     }
-                    sb.active = forward ? -1 : sb.rects.size();
-                    if (!sb.rects.isEmpty()) {
+                    if (sb != null) {
+                        sb.active = forward ? -1 : sb.rects.size();
                         screens.add(sb);
                     }
                 } while (forward ? !walker.next(position, layoutStrategy.getLayout()) : !walker.prev(position, layoutStrategy.getLayout()));
@@ -225,6 +247,7 @@ public class SearchDialog extends DialogFragment {
     @Override
     public void onActivityCreated(Bundle savedInstanceState) {
         super.onActivityCreated(savedInstanceState);
+        if (searchField == null) return;
         getDialog().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         searchField.requestFocus();
     }
@@ -232,33 +255,65 @@ public class SearchDialog extends DialogFragment {
 
     @Override
     public void onDestroyView() {
+        closeSearch();
+        searchField = null;
         super.onDestroyView();
-        if (myTask != null) {
-            log("Stopping search task");
-            myTask.stop();
-        }
     }
 
+    public void onControllerClosing() {
+        closeSearch();
+        if (isAdded()) dismissAllowingStateLoss();
+    }
 
-    private void destroyLastPage() {
-        if (lastPage != null) {
-            log("Search: destroying page " + lastPage.getPageNum());
-            lastPage.destroy();
-            lastPage = null;
+    private boolean ownsCenterPress(OkHold press, EditText field, Controller controller) {
+        if (centerPress != press || searchField != field || !isAdded()
+                || !field.hasFocus() || !field.hasWindowFocus()) return false;
+        OrionViewerActivity activity = requireOrionActivity();
+        return activity.getController() == controller && controller.getRootJob().isActive()
+                && !activity.isFinishing() && !activity.hasOrionActivityDestroyed();
+    }
+
+    @Override
+    public void onPause() {
+        if (centerPress != null) centerPress.clear();
+        super.onPause();
+    }
+
+    private void closeSearch() {
+        if (centerPress != null) {
+            centerPress.clear();
+            centerPress = null;
         }
+        if (myTask != null) {
+            myTask.stop();
+            myTask = null;
+        }
+        lastSearchResultRenderer.setBatch(null);
+        if (searchScene != null) {
+            searchScene.removeTask(lastSearchResultRenderer);
+            searchScene = null;
+        }
+        screens = null;
+        lastSearch = null;
     }
 
     private void doSearch(EditText searchField, int page, int direction, Controller controller) {
+        if (myTask == null || searchField == null || requireOrionActivity().getController() != controller
+                || !controller.getRootJob().isActive()) return;
         InputMethodManager inputManager = (InputMethodManager) requireActivity().getSystemService(Context.INPUT_METHOD_SERVICE);
         inputManager.hideSoftInputFromWindow(searchField.getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS);
 
         boolean performRealSearch = false;
         String newSearch = searchField.getText().toString();
-        lastDirectionOnSearch = direction;
         if (newSearch.isEmpty()) {
+            myTask.stop();
+            lastSearchResultRenderer.setBatch(null);
+            screens = null;
+            lastSearch = null;
             requireOrionActivity().showAlert(R.string.msg_error, R.string.msg_specify_keyword_for_search);
             return;
         }
+        lastDirectionOnSearch = direction;
         saveQuery(requireOrionActivity(), newSearch);
 
         if (newSearch.equals(lastSearch) && screens != null) {
@@ -289,8 +344,9 @@ public class SearchDialog extends DialogFragment {
 
         if (performRealSearch) {
             log("Real search for " + page);
-            destroyLastPage();
-            myTask.go(newSearch, direction, page, -1, (SimpleLayoutStrategy) controller.getLayoutStrategy());
+            lastSearchResultRenderer.setBatch(null);
+            screens = null;
+            myTask.go(newSearch, direction, page, (SimpleLayoutStrategy) controller.getLayoutStrategy());
         } else {
             SubBatch subBatch = screens.get(lastPosition);
             drawBatch(subBatch, controller);
@@ -337,11 +393,8 @@ public class SearchDialog extends DialogFragment {
 
     @Override
     public void onDismiss(@NonNull DialogInterface dialog) {
+        closeSearch();
         super.onDismiss(dialog);
-        lastSearchResultRenderer.setBatch(null);
-        destroyLastPage();
-        OrionDrawScene view = requireOrionActivity().getView();
-        view.removeTask(lastSearchResultRenderer);
     }
 
     private static class SubBatch {
@@ -375,7 +428,7 @@ public class SearchDialog extends DialogFragment {
         @Override
         public void drawOnCanvas(@NonNull Canvas canvas, @NonNull ColorStuff stuff, DrawContext drawContext) {
             if (batch != null) {
-                System.out.println("Draw search results");
+                if (isTraceEnabled()) log("Draw search results");
                 Paint paint = stuff.getBorderPaint();
                 List<RectF> rects = batch.rects;
                 int index = 0;

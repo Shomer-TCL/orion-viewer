@@ -13,9 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.widget.AppCompatButton
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import universe.constellation.orion.viewer.Permissions
@@ -49,7 +47,9 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
 
     private lateinit var progressBar: ProgressBar
 
-    private val refreshJob = SupervisorJob()
+    private var refreshJob: Job? = null
+    private var requestedFolder: File? = null
+    private var refreshOwner: Any? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -61,7 +61,8 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
 
         listView.onItemClickListener =
             AdapterView.OnItemClickListener { parent, _, position, _ ->
-                val file = parent.getItemAtPosition(position) as File
+                if (refreshJob?.isActive == true) return@OnItemClickListener
+                val file = parent.getItemAtPosition(position) as? File ?: return@OnItemClickListener
                 if (file.isDirectory) {
                     changeFolder(file)
                 } else {
@@ -92,6 +93,7 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
         grant.setOnClickListener {
             myActivity.requestPermissions(PERMISSION_FROM_FOLDER)
         }
+        myActivity.onFoldersPageAvailable(this)
     }
 
     private fun setupGotoButtonIfExists(panel: LinearLayout, folder: Folder) {
@@ -107,24 +109,44 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
     }
 
     internal fun refreshFolder() {
-        changeFolder(File(pathView.text.toString()))
+        requestedFolder?.let(::changeFolder)
     }
 
     internal fun changeFolder(
         file: File
     ) {
-        refreshJob.cancelChildren()
-        val enableProgress = viewLifecycleOwner.lifecycleScope.async(refreshJob) {
-            delay(75)
-            progressBar.visibility = View.VISIBLE
+        if (view == null) return
+        val adapter = listView.adapter as? FileChooserAdapter ?: return
+        val path = pathView
+        val progress = progressBar
+        val owner = Any()
+        refreshOwner = owner
+        requestedFolder = file
+        refreshJob?.cancel()
+        refreshJob = viewLifecycleOwner.lifecycleScope.launch {
+            val enableProgress = launch {
+                delay(75)
+                if (refreshOwner === owner) progress.visibility = View.VISIBLE
+            }
+            try {
+                val readable = adapter.changeFolderAsync(file)
+                if (refreshOwner === owner && readable != null) {
+                    val folderPath = adapter.currentFolder.absolutePath
+                    path.text = if (readable) folderPath else path.context.getString(R.string.file_manager_folder_unavailable, folderPath)
+                }
+            } finally {
+                enableProgress.cancel()
+                if (refreshOwner === owner) progress.visibility = View.GONE
+            }
         }
+    }
 
-        viewLifecycleOwner.lifecycleScope.launch(refreshJob) {
-            (listView.adapter as FileChooserAdapter).changeFolderAsync(file)
-            pathView.text = file.absolutePath
-            enableProgress.cancel()
-            progressBar.visibility = View.GONE
-        }
+    override fun onDestroyView() {
+        refreshOwner = null
+        refreshJob?.cancel()
+        refreshJob = null
+        requestedFolder = null
+        super.onDestroyView()
     }
 
     override fun onResume() {

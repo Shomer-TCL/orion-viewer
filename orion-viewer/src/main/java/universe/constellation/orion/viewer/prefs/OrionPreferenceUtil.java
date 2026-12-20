@@ -35,8 +35,16 @@ import static universe.constellation.orion.viewer.LoggerKt.log;
  */
 public class OrionPreferenceUtil {
 
+    public interface OnBookValueWritten {
+        void update(Object value);
+    }
+
     public static boolean persistValue(OrionApplication context, String key, String value) {
-        LastPageInfo info = context.getCurrentBookParameters();
+        return persistBookValue(context.getCurrentBookParameters(), key, value,
+                written -> ((OrionApplication) context.getApplicationContext()).processBookOptionChange(key, written));
+    }
+
+    public static boolean persistBookValue(LastPageInfo info, String key, String value, OnBookValueWritten onWritten) {
         if (info != null) {
             try {
                 Field f = info.getClass().getDeclaredField(key);
@@ -46,7 +54,7 @@ public class OrionPreferenceUtil {
                     resultValue = Integer.valueOf(value);
                 }
                 f.set(info, resultValue);
-                ((OrionApplication) context.getApplicationContext()).processBookOptionChange(key, resultValue);
+                onWritten.update(resultValue);
                 return true;
             } catch (Exception e) {
                 log("Error on persisting value", e);
@@ -56,7 +64,10 @@ public class OrionPreferenceUtil {
     }
 
     public static int getPersistedInt(String key, int defaultReturnValue, OrionApplication appContext) {
-        LastPageInfo info = appContext.getCurrentBookParameters();
+        return getBookInt(key, defaultReturnValue, appContext.getCurrentBookParameters());
+    }
+
+    public static int getBookInt(String key, int defaultReturnValue, LastPageInfo info) {
         if (info != null) {
             try {
                 Field f = info.getClass().getDeclaredField(key);
@@ -69,7 +80,10 @@ public class OrionPreferenceUtil {
     }
 
     public static String getPersistedString(String key, String defaultReturnValue, OrionApplication applicationContext) {
-        LastPageInfo info = applicationContext.getCurrentBookParameters();
+        return getBookString(key, defaultReturnValue, applicationContext.getCurrentBookParameters());
+    }
+
+    public static String getBookString(String key, String defaultReturnValue, LastPageInfo info) {
         if (info != null) {
             try {
                 Field f = info.getClass().getDeclaredField(key);

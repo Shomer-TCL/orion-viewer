@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="msg_invalid_zoom_percentage">Enter a positive zoom percentage.</string>
     <string name="warn_msg_no_dictionary">Dictionary not found</string>
     <string name="ex_msg_operation_failed">Operation failed</string>
 
@@ -13,6 +14,7 @@
     <string name="msg_select_word">Tap a word!</string>
 
     <string name="msg_error">Error</string>
+    <string name="book_state_newer_version">This book has settings from a newer Orion version. Defaults are used for now, and the saved settings will not be overwritten.</string>
     <string name="msg_warning">Warning</string>
     <string name="msg_specify_keyword_for_search">Specify keyword for search</string>
 

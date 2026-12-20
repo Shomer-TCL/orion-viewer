@@ -17,6 +17,8 @@ import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.describeFileHeader
 import universe.constellation.orion.viewer.pdf.DocInfo
 import universe.constellation.orion.viewer.traceTiming
+import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -135,10 +137,18 @@ class DjvuDocument(
 
     init {
         contextPointer = initContext(cacheLimit)
-        docInfo.fileName = filePath
-        if (contextPointer == 0L) throw RuntimeException("Can't create djvu contextPointer").also { destroy() }
-        docPointer = openFile(filePath, contextPointer, docInfo, cacheLimit > 0)
-        if (docPointer == 0L) throw RuntimeException("Can't open file $filePath").also { destroy() }
+        if (contextPointer == 0L) throw RuntimeException("Can't create djvu contextPointer")
+        try {
+            docInfo.fileName = filePath
+            docPointer = openFile(filePath, contextPointer, docInfo, cacheLimit > 0)
+            if (docPointer == 0L) throw RuntimeException("Can't open file $filePath")
+        } catch (failure: Throwable) {
+            // Construction has not handed off native ownership; lifecycle is not initialized yet.
+            runCatching { destroy(contextPointer, docPointer) }
+            contextPointer = 0L
+            docPointer = 0L
+            throw failure
+        }
     }
 
     override val pageCount: Int
@@ -192,17 +202,20 @@ class DjvuDocument(
 
         getPageText(contextPointer, docPointer, pageNum, strings, positions)
 
-        var prevIndex = 0
-        val indexes = ArrayList<Int>(500)
+        val tokenEnds = IntArray(positions.size)
         val builder = StringBuilder()
         for (i in positions.indices) {
             val string = strings[i]
             builder.append(string.lowercase(Locale.getDefault()))
-            val length = builder.length
-            for (j in prevIndex until length) {
-                indexes.add(i)
-            }
-            prevIndex = length
+            tokenEnds[i] = builder.length
+        }
+
+        // Nonoverlapping matches ask for token positions in ascending UTF-16 order.
+        var token = 0
+        fun tokenAt(offset: Int): Int {
+            if (offset !in 0 until builder.length) throw IndexOutOfBoundsException()
+            while (tokenEnds[token] <= offset) token++
+            return token
         }
 
         val searchFrom = 0
@@ -210,8 +223,8 @@ class DjvuDocument(
         val textLength = textToSearch.length
         var i = builder.indexOf(textToSearch, searchFrom)
         while (i != -1) {
-            val start = indexes[i]
-            val end = indexes[i + textLength - 1]
+            val start = tokenAt(i)
+            val end = tokenAt(i + textLength - 1)
 
             val rectF = RectF(getSafeRectInPosition(positions, start))
             rectF.union(getSafeRectInPosition(positions, end))
@@ -243,15 +256,16 @@ class DjvuDocument(
     private fun resolvePageRef(ref: String, currentPage: Int): Int? {
         if (ref.isEmpty()) return null
         val last = pageCount - 1
+        fun clampPage(page: Long): Int = page.coerceIn(0L, last.toLong()).toInt()
         val sign = ref[0]
         if (sign == '+' || sign == '-') {
             val n = ref.substring(1).toIntOrNull() ?: return null
-            return (if (sign == '+') currentPage + n else currentPage - n).coerceIn(0, last)
+            return clampPage(if (sign == '+') currentPage.toLong() + n else currentPage.toLong() - n)
         }
-        (if (sign == '$') ref.substring(1) else ref).toIntOrNull()?.let { return (it - 1).coerceIn(0, last) }
+        (if (sign == '$') ref.substring(1) else ref).toIntOrNull()?.let { return clampPage(it.toLong() - 1) }
         val page = resolvePageByName(docPointer, ref).takeIf { it >= 0 }
             ?: ref.replace(" ", "").takeIf { it != ref }?.let { resolvePageByName(docPointer, it) }
-        log("djvu link `#$ref` resolved to page $page")
+        log("DjVu internal link resolved to page $page")
         return page?.takeIf { it in 0..last }
     }
 
@@ -286,8 +300,23 @@ class DjvuDocument(
         @JvmStatic @Synchronized
         external fun initNative()
 
+        @JvmStatic
+        private fun decodeDocumentUtf8(bytes: ByteArray): String = String(bytes, Charsets.UTF_8)
+
+        @JvmStatic
+        fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long {
+            require('\u0000' !in filename) { "Invalid DjVu filename" }
+            return openFileUtf8(toUtf8CString(filename), context, info, useCache)
+        }
+
+        // JNI's GetStringUTFChars uses modified UTF-8; DjVuLibre expects standard UTF-8.
+        private fun toUtf8CString(value: String): ByteArray {
+            val encoded = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value))
+            return ByteArray(encoded.remaining() + 1).also { encoded.get(it, 0, it.size - 1) }
+        }
+
         @JvmStatic @Synchronized
-        external fun openFile(filename: String, context: Long, info: DocInfo, useCache: Boolean): Long
+        private external fun openFileUtf8(filename: ByteArray, context: Long, info: DocInfo, useCache: Boolean): Long
 
         @JvmStatic @Synchronized
         external fun getPageInternal(context: Long, doc: Long, pageNum: Int): Long
@@ -308,7 +337,7 @@ class DjvuDocument(
         external fun getPageText(context: Long, doc: Long, pageNumber: Int, stringBuilder: ArrayList<*>, positions: ArrayList<*>): Boolean
 
         @JvmStatic @Synchronized
-        external fun getOutline(doc: Long): Array<OutlineItem>
+        external fun getOutline(doc: Long): Array<OutlineItem>?
 
         /**
          * Not under the class lock on purpose: the lock is held for a whole page decode in
@@ -327,7 +356,18 @@ class DjvuDocument(
         external fun getPageLinks(context: Long, doc: Long, pageNumber: Int, urls: ArrayList<*>, rects: ArrayList<*>): Boolean
 
         /** Zero based page for a page number, component id or title, or -1. */
+        @JvmStatic
+        fun resolvePageByName(doc: Long, name: String): Int {
+            if ('\u0000' in name) return -1
+            val encoded = try {
+                toUtf8CString(name)
+            } catch (_: CharacterCodingException) {
+                return -1
+            }
+            return resolvePageByNameUtf8(doc, encoded)
+        }
+
         @JvmStatic @Synchronized
-        external fun resolvePageByName(doc: Long, name: String): Int
+        private external fun resolvePageByNameUtf8(doc: Long, name: ByteArray): Int
     }
 }

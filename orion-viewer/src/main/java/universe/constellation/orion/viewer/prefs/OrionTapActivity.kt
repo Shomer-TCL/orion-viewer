@@ -30,18 +30,27 @@ import android.widget.TextView
 import universe.constellation.orion.viewer.Action
 import universe.constellation.orion.viewer.OrionBaseActivity
 import universe.constellation.orion.viewer.R
-import universe.constellation.orion.viewer.log
+import java.util.UUID
 
 class OrionTapActivity : OrionBaseActivity() {
 
-    private var activeView: View? = null
-    private var index: Int = 0
-    private var isLong: Boolean = false
-    private val myCode = Array(9) { IntArray(2) }
+    private class TapEdit(val token: String, val index: Int, val isLong: Boolean, val originalCode: Int) {
+        val editType: Int get() = if (isLong) 1 else 0
+    }
+
+    private var pendingEdit: TapEdit? = null
+    private val zones = arrayOfNulls<View>(9)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.tap)
+        savedInstanceState?.getBundle(PENDING_EDIT)?.let { saved ->
+            val index = saved.getInt("index", -1)
+            val token = saved.getString("token")
+            if (token != null && index in zones.indices) {
+                pendingEdit = TapEdit(token, index, saved.getBoolean("long"), saved.getInt("original", -1))
+            }
+        }
         val table = findViewById<View>(R.id.tap_table) as TableLayout
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         for (i in 0 until table.childCount) {
@@ -53,8 +62,8 @@ class OrionTapActivity : OrionBaseActivity() {
                 val shortText = layout.findViewById<View>(R.id.shortClick) as TextView
                 val longText = layout.findViewById<View>(R.id.longClick) as TextView
 
-                var shortCode = prefs.getInt(getKey(i, j, false), -1)
-                var longCode = prefs.getInt(getKey(i, j, true), -1)
+                var shortCode = prefs.readActionSlot(getKey(i, j, false), -1)
+                var longCode = prefs.readActionSlot(getKey(i, j, true), -1)
                 if (shortCode == -1) {
                     shortCode = getDefaultAction(i, j, false)
                 }
@@ -66,50 +75,74 @@ class OrionTapActivity : OrionBaseActivity() {
                 shortText.text = resources.getString(shortAction.nameRes)
                 longText.text = resources.getString(longAction.nameRes)
                 val index = i * 3 + j
-                myCode[index][0] = shortCode
-                myCode[index][1] = longCode
-                layout.setOnClickListener { v -> selectAction(v, false, index) }
-
-                layout.setOnLongClickListener { v -> selectAction(v, true, index) }
+                zones[index] = layout
+                layout.setOnClickListener { selectAction(false, index) }
+                layout.setOnLongClickListener { selectAction(true, index) }
             }
         }
     }
 
-    private fun selectAction(view: View, isLong: Boolean, index: Int): Boolean {
-        val intent = Intent(this@OrionTapActivity, ActionListActivity::class.java)
-        intent.putExtra("code", myCode[index][if (isLong) 1 else 0])
-        intent.putExtra("type", if (isLong) 1 else 0)
-        activeView = view
-        this.isLong = isLong
-        this.index = index
-        startActivityForResult(intent, 1)
+    private fun selectAction(isLong: Boolean, index: Int): Boolean {
+        if (pendingEdit != null) return true
+        val row = index / 3
+        val column = index % 3
+        val pref = PreferenceManager.getDefaultSharedPreferences(this)
+        val previous = pref.readActionSlot(getKey(row, column, isLong), -1)
+        val request = TapEdit(UUID.randomUUID().toString(), index, isLong, previous)
+        val picker = Intent(this, ActionListActivity::class.java)
+            .putExtra("code", if (previous == -1) getDefaultAction(row, column, isLong) else previous)
+            .putExtra(ActionListActivity.EXTRA_EDIT_TYPE, request.editType)
+            .putExtra(ActionListActivity.EXTRA_EDIT_TOKEN, request.token)
+            .putExtra(ActionListActivity.EXTRA_TAP_CELL, request.index)
+            .putExtra("isLong", request.isLong)
+        pendingEdit = request
+        try {
+            startActivityForResult(picker, EDIT_TAP)
+        } catch (e: RuntimeException) {
+            if (pendingEdit === request) pendingEdit = null
+            throw e
+        }
         return true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingEdit?.let { request ->
+            outState.putBundle(PENDING_EDIT, Bundle().apply {
+                putString("token", request.token)
+                putInt("index", request.index)
+                putBoolean("long", request.isLong)
+                putInt("original", request.originalCode)
+            })
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode == Activity.RESULT_OK) {
-            if (activeView != null) {
-                val view = activeView!!.findViewById<View>(if (isLong) R.id.longClick else R.id.shortClick) as TextView
-                val code = data!!.getIntExtra("code", 0)
-                val action = Action.getAction(code)
-                myCode[index][if (isLong) 1 else 0] = action.code
-                view.text = resources.getString(action.nameRes)
-
-                val i = index / 3
-                val j = index % 3
-                log("$index $i $j")
-                val pref = PreferenceManager.getDefaultSharedPreferences(this)
-                val ed = pref.edit()
-                ed.putInt(getKey(i, j, isLong), action.code)
-                ed.apply()
-            }
-        }
+        if (requestCode != EDIT_TAP) return
+        val request = pendingEdit ?: return
+        pendingEdit = null
+        if (resultCode != Activity.RESULT_OK) return
+        val extras = data?.extras ?: return
+        if (extras.get(ActionListActivity.EXTRA_EDIT_TOKEN) != request.token ||
+            extras.get(ActionListActivity.EXTRA_EDIT_TYPE) != request.editType ||
+            extras.get(ActionListActivity.EXTRA_TAP_CELL) != request.index ||
+            extras.get("isLong") != request.isLong) return
+        val code = extras.get("code") as? Int ?: return
+        val action = Action.getAction(code)
+        if (action.code != code) return
+        val key = getKey(request.index / 3, request.index % 3, request.isLong)
+        val pref = PreferenceManager.getDefaultSharedPreferences(this)
+        if (pref.readActionSlot(key, -1) != request.originalCode) return
+        pref.edit().putInt(key, action.code).apply()
+        zones[request.index]?.findViewById<TextView>(if (request.isLong) R.id.longClick else R.id.shortClick)
+            ?.setText(action.nameRes)
     }
 
-
     companion object {
+        private const val EDIT_TAP = 1
+        private const val PENDING_EDIT = "orion.tap_pending"
 
         @JvmStatic
         fun getDefaultAction(row: Int, column: Int, isLong: Boolean): Int {

@@ -107,9 +107,15 @@ class GlobalOptions(
         }
     }
 
-    fun removeRecentEntry(toRemove: RecentEntry) {
-        recentFiles.remove(toRemove)
+    internal fun hasRecentEntry(entry: RecentEntry): Boolean =
+        recentFiles.any { it === entry }
+
+    internal fun removeRecentEntryIfCurrent(entry: RecentEntry): Boolean {
+        val index = recentFiles.indexOfFirst { it === entry }
+        if (index < 0) return false
+        recentFiles.removeAt(index)
         saveRecentFiles()
+        return true
     }
 
     fun saveRecentFiles() {
@@ -137,8 +143,15 @@ class GlobalOptions(
     }
 
 
+    /** A wrongly typed restored value is absent for these runtime options. */
+    internal fun readBooleanOption(key: String, defaultValue: Boolean): Boolean = try {
+        getBooleanProperty(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     val isSwapKeys: Boolean
-        get() = getBooleanProperty(SWAP_KEYS, false)
+        get() = readBooleanOption(SWAP_KEYS, false)
 
 
     val defaultZoom: Int
@@ -163,73 +176,89 @@ class GlobalOptions(
     val defaultCropBottom: Int
         get() = defaultCrop(DEFAULT_CROP_BOTTOM)
 
+    private fun readIntOption(key: String, defaultValue: Int): Int = try {
+        getInt(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     private fun defaultCrop(key: String): Int =
-        prefs.getInt(key, 0).coerceIn(0, DEFAULT_CROP_MAX)
+        readIntOption(key, 0).coerceIn(0, DEFAULT_CROP_MAX)
 
 
     val isDrawOffPage: Boolean
-        get() = getBooleanProperty(DRAW_OFF_PAGE, instance.device !is EInkDevice)
+        get() = readBooleanOption(DRAW_OFF_PAGE, instance.device !is EInkDevice)
 
     val isActionBarVisible: Boolean
-        get() = getBooleanProperty(SHOW_ACTION_BAR.key, SHOW_ACTION_BAR.defaultValue)
+        get() = readBooleanOption(SHOW_ACTION_BAR.key, SHOW_ACTION_BAR.defaultValue)
 
     val isShowTapHelp: Boolean
-        get() = getBooleanProperty(SHOW_TAP_HELP, true)
+        get() = readBooleanOption(SHOW_TAP_HELP, true)
 
     val isNewUI: Boolean
-        get() = !getBooleanProperty(OLD_UI, false)
+        get() = !readBooleanOption(OLD_UI, false)
 
     fun getActionCode(i: Int, j: Int, isLong: Boolean): Int {
         val key = OrionTapActivity.getKey(i, j, isLong)
-        var code = getInt(key, -1)
+        var code = prefs.readActionSlot(key, -1)
         if (code == -1) {
-            code = getInt(key, OrionTapActivity.getDefaultAction(i, j, isLong))
+            code = prefs.readActionSlot(key, OrionTapActivity.getDefaultAction(i, j, isLong))
         }
         return code
     }
 
+    internal fun readStringOption(key: String, defaultValue: String): String = try {
+        getStringProperty(key, defaultValue)
+    } catch (_: ClassCastException) {
+        defaultValue
+    }
+
     val defaultDictionary: String
-        get() = getStringProperty(DICTIONARY, DEFAULT_DICTIONARY)
+        get() = readStringOption(DICTIONARY, DEFAULT_DICTIONARY)
 
     val einkRefreshAfter: Int
         get() = getIntFromStringProperty(EINK_TOTAL_AFTER, 10)
 
     val isEinkOptimization: Boolean
-        get() = getBooleanProperty(EINK_OPTIMIZATION, false)
+        get() = readBooleanOption(EINK_OPTIMIZATION, false)
 
     val longCrop: Int
-        get() = getIntFromStringProperty(LONG_CROP_VALUE, 10)
+        get() = getIntFromStringProperty(LONG_CROP_VALUE, 10).takeIf { it in 0..40 } ?: 10
+
+    // Match the two overlap editors: 0–90 percent, default 3.
+    private fun screenOverlap(key: String): Int =
+        getIntFromStringProperty(key, 3).takeIf { it in 0..90 } ?: 3
 
     override val verticalOverlapping: Int
-        get() = getIntFromStringProperty(SCREEN_OVERLAPPING_VERTICAL, 3)
+        get() = screenOverlap(SCREEN_OVERLAPPING_VERTICAL)
 
     override val horizontalOverlapping: Int
-        get() = getIntFromStringProperty(SCREEN_OVERLAPPING_HORIZONTAL, 3)
+        get() = screenOverlap(SCREEN_OVERLAPPING_HORIZONTAL)
 
     val brightness: Int
         get() = getIntFromStringProperty(BRIGHTNESS, 100)
 
     val isCustomBrightness: Boolean
-        get() = getBooleanProperty(CUSTOM_BRIGHTNESS, false)
+        get() = readBooleanOption(CUSTOM_BRIGHTNESS, false)
 
     val isOpenRecentBook: Boolean
-        get() = getBooleanProperty(OPEN_RECENT_BOOK, false)
+        get() = readBooleanOption(OPEN_RECENT_BOOK, false)
 
 
     val applicationTheme: String
-        get() = getStringProperty(APPLICATION_THEME, APPLICATION_THEME_DEFAULT)
+        get() = readStringOption(APPLICATION_THEME, APPLICATION_THEME_DEFAULT)
 
     val appLanguage: String
-        get() = getStringProperty(APP_LANGUAGE, DEFAULT_LANGUAGE)
+        get() = readStringOption(APP_LANGUAGE, DEFAULT_LANGUAGE)
 
     val walkOrder: String
-        get() = getStringProperty(WALK_ORDER, PageWalker.WALK_ORDER.ABCD.name)
+        get() = readStringOption(WALK_ORDER, PageWalker.WALK_ORDER.ABCD.name)
 
     val pageLayout: Int
-        get() = getInt(PAGE_LAYOUT, 0)
+        get() = readIntOption(PAGE_LAYOUT, 0)
 
     val colorMode: String
-        get() = getStringProperty(COLOR_MODE, "CM_NORMAL")
+        get() = readStringOption(COLOR_MODE, "CM_NORMAL")
 
     val SCREEN_BACKLIGHT_TIMEOUT = pref("SCREEN_BACKLIGHT_TIMEOUT", 10, stringAsInt = true)
 

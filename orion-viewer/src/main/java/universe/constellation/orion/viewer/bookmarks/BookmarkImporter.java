@@ -20,6 +20,8 @@
 package universe.constellation.orion.viewer.bookmarks;
 
 
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 import org.xmlpull.v1.XmlPullParserFactory;
@@ -40,52 +42,90 @@ public class BookmarkImporter {
 
     private final BookmarkAccessor dataBase;
 
-    private final Set<BookNameAndSize> books;
+    public interface Selection {
+        boolean contains(BookNameAndSize book);
+    }
+
+    private final Selection books;
 
     private final BookNameAndSize toBook;
 
 
     public BookmarkImporter(BookmarkAccessor dataBase, Set<BookNameAndSize> books, BookNameAndSize toBook) {
+        this(dataBase, books::contains, toBook);
+    }
+
+    public BookmarkImporter(BookmarkAccessor dataBase, Selection books, BookNameAndSize toBook) {
         this.dataBase = dataBase;
         this.books = books;
         this.toBook = toBook;
     }
 
+    public interface ImportControl {
+        void checkpoint();
+        void markSuccessful(SQLiteDatabase db);
+    }
+
+    private static final ImportControl SYNCHRONOUS = new ImportControl() {
+        @Override public void checkpoint() { }
+        @Override public void markSuccessful(SQLiteDatabase db) { db.setTransactionSuccessful(); }
+    };
+
     /**
      * Takes ownership of the input: it's closed before return.
      */
     public boolean doImport(InputStream input) throws OrionException {
+        return doImport(input, SYNCHRONOUS);
+    }
+
+    public boolean doImport(InputStream input, ImportControl control) throws OrionException {
         InputStreamReader reader = null;
         try {
             reader = new InputStreamReader(input);
 
-            XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
-            XmlPullParser xpp = factory.newPullParser();
-            xpp.setInput(reader);
-            int fileVersion = -1;
-            int eventType = xpp.getEventType();
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                if (eventType == XmlPullParser.START_TAG) {
-                    String name = xpp.getName();
+            BookmarkAccessor.WRITE_OWNER.lock();
+            try {
+                control.checkpoint();
+                SQLiteDatabase db = dataBase.getWritableDatabase();
+                db.beginTransactionNonExclusive();
+                try {
+                    XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
+                    XmlPullParser xpp = factory.newPullParser();
+                    xpp.setInput(reader);
+                    int fileVersion = -1;
+                    int eventType = xpp.getEventType();
+                    while (eventType != XmlPullParser.END_DOCUMENT) {
+                        control.checkpoint();
+                        if (eventType == XmlPullParser.START_TAG) {
+                            String name = xpp.getName();
 
-                    if ("bookmarks".equals(name)) {
-                        fileVersion = Integer.parseInt(xpp.getAttributeValue("", "version"));
-                    } else {
-                        if ("book".equals(name)) {
-                            long size = Long.parseLong(xpp.getAttributeValue("", "fileSize"));
-                            String fileName = xpp.getAttributeValue("", "fileName");
-                            BookNameAndSize book = new BookNameAndSize(fileName, size);
-                            if (books.contains(book)) {
-                                //next will be called inside
-                                eventType = doBookImport(xpp, toBook != null ? toBook : book);
-                                continue;
+                            if ("bookmarks".equals(name)) {
+                                fileVersion = Integer.parseInt(xpp.getAttributeValue("", "version"));
+                            } else {
+                                if ("book".equals(name)) {
+                                    long size = Long.parseLong(xpp.getAttributeValue("", "fileSize"));
+                                    String fileName = xpp.getAttributeValue("", "fileName");
+                                    BookNameAndSize book = new BookNameAndSize(fileName, size);
+                                    if (books.contains(book)) {
+                                        //next will be called inside
+                                        eventType = doBookImport(xpp, toBook != null ? toBook : book, control);
+                                        continue;
+                                    }
+                                }
                             }
                         }
+                        eventType = xpp.next();
                     }
+                    control.markSuccessful(db);
+                    return true;
+                } finally {
+                    db.endTransaction();
                 }
-                eventType = xpp.next();
+            } finally {
+                BookmarkAccessor.WRITE_OWNER.unlock();
             }
-            return true;
+        } catch (SQLiteException e) {
+            throw new OrionException("Couldn't save imported bookmarks", e);
         } catch (FileNotFoundException e) {
             throw new OrionException("Couldn't parse book parameters", e);
         } catch (XmlPullParserException e) {
@@ -99,15 +139,15 @@ public class BookmarkImporter {
                 try {
                     reader.close();
                 } catch (IOException e) {
-                    log(e);
+                    log("Closing bookmark import reader failed: " + e.getClass().getName());
                 }
             }
         }
     }
 
     //now we stay on book start tag
-    private int doBookImport(XmlPullParser xpp, BookNameAndSize book) throws OrionException {
-        log("Importing bookmarks for " + book);
+    private int doBookImport(XmlPullParser xpp, BookNameAndSize book, ImportControl control) throws OrionException {
+        log("Importing bookmarks for selected book");
         try {
             String bookName = book.getName();
             long bookSize = book.getSize();
@@ -124,6 +164,7 @@ public class BookmarkImporter {
             int eventType = XmlPullParser.START_TAG;
             int pageNumber = -1;
             while (eventType != XmlPullParser.END_DOCUMENT && !(eventType == XmlPullParser.END_TAG && "book".equals(xpp.getName()))) {
+                control.checkpoint();
 
                 if (eventType == XmlPullParser.START_TAG ) {
                     String name = xpp.getName();
@@ -140,7 +181,9 @@ public class BookmarkImporter {
                 if (eventType == XmlPullParser.TEXT && pageNumber != -1) {
                     String text = xpp.getText();
                     if (text != null) {
-                        dataBase.insertOrUpdateBookmark(bookId, pageNumber, text);
+                        if (dataBase.insertOrUpdateBookmark(bookId, pageNumber, text) == -1) {
+                            throw new DataBaseInsertException("Couldn't save imported bookmark", book);
+                        }
                     }
                     pageNumber = -1;
                 }

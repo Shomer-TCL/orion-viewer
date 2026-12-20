@@ -24,7 +24,7 @@ open class OrionFileManagerActivity : OrionFileManagerActivityBase(
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        log("OrionFileManager: On new intent $intent")
+        log("OrionFileManager: received navigation request")
 
         if (intent.getBooleanExtra(OPEN_RECENTS_TAB, false)) {
             findViewById<ViewPager>(R.id.viewpager).setCurrentItem(1, false)
@@ -37,7 +37,7 @@ open class OrionFileManagerActivity : OrionFileManagerActivityBase(
                 val entry = globalOptions.recentFiles[0]
                 val book = File(entry.path)
                 if (book.exists()) {
-                    log("Opening recent book $book")
+                    log("Opening recent book")
                     openFile(book)
                 }
             }

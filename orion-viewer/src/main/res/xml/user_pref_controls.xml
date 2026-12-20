@@ -8,7 +8,7 @@
         android:title="@string/pref_category_quick_actions"
         app:iconSpaceReserved="false">
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:key="LONG_TAP_ACTION"
             android:summary="@string/pref_key_linked_action_summary"
             android:title="@string/pref_key_long_tap"
@@ -16,9 +16,9 @@
             android:entries="@array/context_actions_desc_full"
             android:entryValues="@array/context_actions_values_full"
             app:iconSpaceReserved="false">
-        </ListPreference>
+        </universe.constellation.orion.viewer.prefs.StoredStringListPreference>
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:key="DOUBLE_TAP_ACTION"
             android:summary="@string/pref_key_linked_action_summary"
             android:title="@string/pref_key_double_tap"
@@ -26,9 +26,9 @@
             android:entries="@array/context_actions_desc"
             android:entryValues="@array/context_actions_values"
             app:iconSpaceReserved="false">
-        </ListPreference>
+        </universe.constellation.orion.viewer.prefs.StoredStringListPreference>
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="OPEN_LINKS_BY_TAP"
             android:summary="@string/pref_open_links_by_tap_desc"
@@ -59,21 +59,21 @@
         android:title="@string/pref_category_behavior"
         app:iconSpaceReserved="false">
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="OPEN_RECENT_BOOK"
             android:summary="@string/pref_open_recent_book"
             android:title="@string/pref_open_recent_book"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="SWAP_KEYS"
             android:summary="@string/pref_swap_prev_next_keys_on_90_degree_rotation"
             android:title="@string/pref_swap_prev_next_keys"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="OPEN_ARCHIVES_AS_COMICS"
             android:summary="@string/pref_open_archives_as_comics_desc"
@@ -85,14 +85,14 @@
         android:title="@string/pref_category_move"
         app:iconSpaceReserved="false">
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="true"
             android:key="ENABLE_TOUCH_MOVE"
             android:summary="@string/pref_enable_touch_move"
             android:title="@string/pref_enable_touch_move"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="ENABLE_MOVE_ON_PINCH_ZOOM"
             android:summary="@string/pref_enable_move_on_pinch_zoom"

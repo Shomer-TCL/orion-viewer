@@ -168,7 +168,8 @@ private val MENU_ACTIONS
 fun showKeyMenu(activity: OrionViewerActivity) {
     val keys = activity.orionApplication.keyBindingPrefs
     val bindings = currentBindings(keys)
-    val hasBook = activity.controller != null
+    val controller = activity.controller
+    val hasBook = controller != null
     fun keyOf(action: Action): String =
         (bindings.firstOrNull { it.action == action && !it.isLong } ?: bindings.firstOrNull { it.action == action })
             ?.let { keyLabel(activity, it.keyCode, it.isLong) } ?: ""
@@ -185,24 +186,21 @@ fun showKeyMenu(activity: OrionViewerActivity) {
         .setTitle(R.string.dpad_menu_title)
         .setAdapter(KeyRowAdapter(rows)) { _, which -> rows[which].run?.invoke() }
         .create()
-    dialog.setOnKeyListener { _, keyCode, event ->
-        when {
-            isShortcutKey(keyCode) -> {
-                if (event.action == KeyEvent.ACTION_UP) {
-                    val action = boundAction(keys, keyCode)
+    dialog.show()
+    dialog.bindMenuShortcuts(activity, { isShortcutKey(it) || it == KeyEvent.KEYCODE_SOFT_LEFT }) { keyCode ->
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
+            { dialog.dismiss() }
+        } else {
+            val action = boundAction(keys, keyCode)
+            val run: () -> Unit = {
+                if (activity.controller === controller && boundAction(keys, keyCode) == action) {
                     dialog.dismiss()
                     if (action != Action.NONE) activity.doAction(action)
                 }
-                true
             }
-            keyCode == KeyEvent.KEYCODE_SOFT_LEFT -> {
-                if (event.action == KeyEvent.ACTION_UP) dialog.dismiss()
-                true
-            }
-            else -> false
+            run
         }
     }
-    dialog.show()
     dialog.listView?.installDpad()
 }
 

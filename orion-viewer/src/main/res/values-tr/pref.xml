@@ -99,4 +99,5 @@
     <string name="pref_book_page_numbering">Sayfa numaralandırma</string>
     <string name="pref_book_page_numbering_desc">Belge sayfası %2$d, %1$s numaralı kitap sayfasıdır</string>
     <string name="pref_book_page_numbering_message">Geçerli sayfada (çift sayfadaki iki sayfadan ilki) yazdırılan numara. Numaralandırmayı sıfırlamak için boş bırakın.</string>
+    <string name="pref_book_page_numbering_out_of_range">Bu sayfa numaralandırması geçerli aralığın dışında. Önceki ayar korundu.</string>
 </resources>

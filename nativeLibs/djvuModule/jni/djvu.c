@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <math.h>
 
 #include <miniexp.h>
@@ -20,6 +21,9 @@ static jclass textBuilderClass;
 static jmethodID addWordId;
 static jmethodID newLineId;
 static jmethodID addSpaceId;
+#ifdef ORION_FOR_ANDROID
+static jmethodID decodeDocumentUtf8Id;
+#endif
 
 //extern void orion_updateContrast(unsigned char *data, unsigned int startRow, unsigned int startCol, unsigned int  endRow, unsigned int endCol);
 
@@ -56,7 +60,7 @@ int handle_ddjvu_messages_or_record_error(JNIEnv *env, ddjvu_context_t *ctx, int
         switch(msg->m_any.tag)
         {
             case DDJVU_ERROR:
-                LOGE("error: %s", msg->m_error.message);
+                LOGE("DjVu decoder reported an error");
                 if (throw && !(*env)->ExceptionCheck(env)) {
                     record_error_from_message(env, msg);
                 }
@@ -108,6 +112,12 @@ void handle_ddjvu_messages_and_wait(JNIEnv *env, ddjvu_context_t *ctx) {
 }
 
 JNIEXPORT JNICALL void JNI_FN(DjvuDocument_initNative)(JNIEnv *env, jclass type) {
+#ifdef ORION_FOR_ANDROID
+    if (decodeDocumentUtf8Id == NULL) {
+        decodeDocumentUtf8Id = (*env)->GetStaticMethodID(env, type, "decodeDocumentUtf8", "([B)Ljava/lang/String;");
+        if (decodeDocumentUtf8Id == NULL) return;
+    }
+#endif
     if (textBuilderClass == NULL) {
         textBuilderClass = (*env)->FindClass(env, "universe/constellation/orion/viewer/document/PageTextBuilder");
     }
@@ -121,6 +131,35 @@ JNIEXPORT JNICALL void JNI_FN(DjvuDocument_initNative)(JNIEnv *env, jclass type)
         addSpaceId = (*env)->GetMethodID(env, textBuilderClass, "addSpace", "()V");
     }
 }
+
+#ifdef ORION_FOR_ANDROID
+/* DjVuLibre s-expression strings are standard UTF-8, not JNI modified UTF-8. */
+static jstring newDocumentString(JNIEnv *env, jclass owner, const char *text) {
+    if (text == NULL || (*env)->ExceptionCheck(env)) return NULL;
+    const unsigned char *cursor = (const unsigned char *) text;
+    while (*cursor && *cursor < 0x80) ++cursor;
+    if (!*cursor) return (*env)->NewStringUTF(env, text);
+
+    if (decodeDocumentUtf8Id == NULL) {
+        record_jni_error(env, "DjVu UTF-8 bridge is unavailable");
+        return NULL;
+    }
+    const size_t length = strlen(text);
+    if (length > INT_MAX) {
+        record_jni_error(env, "DjVu string exceeds Java array capacity");
+        return NULL;
+    }
+    jbyteArray bytes = (*env)->NewByteArray(env, (jsize) length);
+    if (bytes == NULL) return NULL;
+    (*env)->SetByteArrayRegion(env, bytes, 0, (jsize) length, (const jbyte *) text);
+    jstring value = NULL;
+    if (!(*env)->ExceptionCheck(env)) {
+        value = (jstring) (*env)->CallStaticObjectMethod(env, owner, decodeDocumentUtf8Id, bytes);
+    }
+    (*env)->DeleteLocalRef(env, bytes);
+    return value;
+}
+#endif
 
 JNIEXPORT jlong JNICALL JNI_FN(DjvuDocument_initContext)(JNIEnv *env, jclass type, jlong cacheLimit) {
     LOGI("Creating context, cache limit %lld", (long long) cacheLimit);
@@ -148,18 +187,36 @@ JNI_FN(DjvuDocument_trimCache)(JNIEnv *env, jclass type, jlong contextl, jint ke
     ddjvu_cache_set_size(context, limit);
 }
 
+#ifdef ORION_FOR_ANDROID
+JNIEXPORT jlong JNICALL
+JNI_FN(DjvuDocument_openFileUtf8)(JNIEnv *env, jclass type, jbyteArray jfileName, jlong contextl, DocInfo docInfo, jboolean useCache) {
+#else
 JNIEXPORT jlong JNICALL
 JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong contextl, DocInfo docInfo, jboolean useCache) {
+#endif
     ddjvu_context_t *context = (ddjvu_context_t *) contextl;
 
 #ifdef ORION_FOR_ANDROID
-    const char *fileName = (*env)->GetStringUTFChars(env, jfileName, 0);
+    if (jfileName == NULL) return 0;
+    const jsize length = (*env)->GetArrayLength(env, jfileName);
+    if (length < 1) return 0;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, jfileName, NULL);
+    if (bytes == NULL) return 0;
+    const char *fileName = (const char *) bytes;
+    if (bytes[length - 1] != 0 || memchr(bytes, 0, (size_t) (length - 1)) != NULL) {
+        (*env)->ReleaseByteArrayElements(env, jfileName, bytes, JNI_ABORT);
+        return 0;
+    }
 #else
     const char *fileName = jfileName;
 #endif
 
-    LOGI("Opening document: %s", fileName);
+    LOGI("Opening DjVu document");
     ddjvu_document_t *doc = ddjvu_document_create_by_filename_utf8(context, fileName, useCache ? 1 : 0);
+#ifdef ORION_FOR_ANDROID
+    /* DjVuLibre created its own GURL from the filename before returning. */
+    (*env)->ReleaseByteArrayElements(env, jfileName, bytes, JNI_ABORT);
+#endif
     LOGI("Start decoding document: %p", doc);
 
     ddjvu_status_t status = DDJVU_JOB_NOTSTARTED;
@@ -176,8 +233,21 @@ JNI_FN(DjvuDocument_openFile)(JNIEnv *env, jclass type, jstring jfileName, jlong
 
 #ifdef ORION_FOR_ANDROID
         jclass cls = (*env)->GetObjectClass(env, docInfo);
+        if (cls == NULL) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
         jfieldID pageCountF = (*env)->GetFieldID(env, cls, "pageCount", "I");
+        (*env)->DeleteLocalRef(env, cls);
+        if (pageCountF == NULL) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
         (*env)->SetIntField(env, docInfo, pageCountF, pageNum);
+        if ((*env)->ExceptionCheck(env)) {
+            ddjvu_document_release(doc);
+            return 0;
+        }
 #else
         *docInfo = pageNum;
 #endif
@@ -417,24 +487,31 @@ int buildTOC(ddjvu_document_t *doc, miniexp_t expr, list *myList, jint level, JN
             }
 
             if (pageno < 0) {
-                LOGI("Page %s", page);
+                LOGI("DjVu outline target could not be resolved");
             }
 
             if (name == NULL) { return -1; }
 
             OutlineItem *element = (OutlineItem *) malloc(sizeof(OutlineItem));
+            if (element == NULL) return -1;
             element->title = name;
             element->page = pageno;
             element->level = level;
 
             list_item *next = (list_item *) malloc(sizeof(list_item));
+            if (next == NULL) {
+                free(element);
+                return -1;
+            }
             next->item = element;
             next->next = NULL;
             myList->tail->next = next;
             myList->tail = next;
 
             // recursion
-            buildTOC(doc, miniexp_cddr(s), myList, level + 1, env, olClass);
+            if (buildTOC(doc, miniexp_cddr(s), myList, level + 1, env, olClass) != 0) {
+                return -1;
+            }
         }
     }
     return 0;
@@ -455,53 +532,38 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(DjvuDocument_getOutline)(JNIEnv *env, jcla
         LOGI("Outlines is empty");
     }
 
-    list_item *root = (list_item *) malloc(sizeof(list_item));
-    root->next = NULL;
+    list_item root = {0};
+    list myList;
+    myList.head = &root;
+    myList.tail = &root;
 
-    list *myList = (list *) malloc(sizeof(list));
-    myList->head = root;
-    myList->tail = root;
-
-    jclass olClass;
-    jmethodID ctor;
-
-#ifdef ORION_FOR_ANDROID
-    olClass = (*env)->FindClass(env, "universe/constellation/orion/viewer/document/OutlineItem");
+    jclass olClass = (*env)->FindClass(env, "universe/constellation/orion/viewer/document/OutlineItem");
     if (olClass == NULL) { ddjvu_miniexp_release(doc, outline); return NULL; }
-    ctor = (*env)->GetMethodID(env, olClass, "<init>", "(ILjava/lang/String;I)V");
+    jmethodID ctor = (*env)->GetMethodID(env, olClass, "<init>", "(ILjava/lang/String;I)V");
     if (ctor == NULL) { ddjvu_miniexp_release(doc, outline); return NULL; }
-#endif
 
-    buildTOC(doc, miniexp_cdr(outline), myList, 0, env, olClass);
-    ddjvu_miniexp_release(doc, outline);
-
-    list_item *next = myList->head;
-    int size = 0;
-    while (next->next != NULL) {
-        next = next->next;
-        size++;
+    jobjectArray arr = NULL;
+    if (buildTOC(doc, miniexp_cdr(outline), &myList, 0, env, olClass) == 0) {
+        int size = 0;
+        for (list_item *next = root.next; next != NULL; next = next->next) size++;
+        LOGI("Outline has %i entries", size);
+        arr = (*env)->NewObjectArray(env, size, olClass, NULL);
     }
-
-    LOGI("Outline has %i entries", size);
-
-    jobjectArray arr = (*env)->NewObjectArray(env, size, olClass, NULL);
-    if (arr == NULL) {
-        return NULL;
-    }
-
-    next = root->next;
     int pos = 0;
-
+    list_item *next = root.next;
     while (next != NULL) {
         OutlineItem *item = next->item;
-#ifdef ORION_FOR_ANDROID
-        jstring title = (*env)->NewStringUTF(env, item->title);
-        //shift pageno to zero based
-        jobject element = (*env)->NewObject(env, olClass, ctor, item->level, title, item->page);
-        (*env)->SetObjectArrayElement(env, arr, pos, element);
-        (*env)->DeleteLocalRef(env, title);
-        (*env)->DeleteLocalRef(env, element);
-#endif
+        if (arr != NULL && !(*env)->ExceptionCheck(env)) {
+            jstring title = newDocumentString(env, clazz, item->title);
+            if (title != NULL && !(*env)->ExceptionCheck(env)) {
+                jobject element = (*env)->NewObject(env, olClass, ctor, item->level, title, item->page);
+                if (element != NULL && !(*env)->ExceptionCheck(env)) {
+                    (*env)->SetObjectArrayElement(env, arr, pos, element);
+                }
+                if (element != NULL) (*env)->DeleteLocalRef(env, element);
+            }
+            if (title != NULL) (*env)->DeleteLocalRef(env, title);
+        }
         free(item);
         list_item *next2 = next->next;
         free(next);
@@ -509,15 +571,14 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(DjvuDocument_getOutline)(JNIEnv *env, jcla
         pos++;
     }
 
-    free(root);
-    free(myList);
-
-    return arr;
+    /* The outline items borrow title strings from this still-rooted s-expression. */
+    ddjvu_miniexp_release(doc, outline);
+    return (*env)->ExceptionCheck(env) ? NULL : arr;
 }
 #endif
 
 //sumatrapdf code
-int extractText(JNIEnv* env, miniexp_t item, jobject textBuilder, int height) {
+int extractText(JNIEnv* env, miniexp_t item, jobject textBuilder, int height, jclass owner) {
     miniexp_t type = miniexp_car(item);
     if (!miniexp_symbolp(type)) {
         return 0;
@@ -552,23 +613,32 @@ int extractText(JNIEnv* env, miniexp_t item, jobject textBuilder, int height) {
         const char* content = miniexp_to_str(str);
         if (type != miniexp_symbol("char") && type != miniexp_symbol("word")) {
             (*env)->CallVoidMethod(env, textBuilder, newLineId);
+            if ((*env)->ExceptionCheck(env)) return 0;
         }
 
         if (content) {
+#ifdef ORION_FOR_ANDROID
+            jstring string = newDocumentString(env, owner, content);
+#else
             jstring string = (*env)->NewStringUTF(env, content);
+#endif
+            if (string == NULL) return 0;
             (*env)->CallVoidMethod(env, textBuilder, addWordId, string, x0, y0, x1, y1);
             (*env)->DeleteLocalRef(env, string);
+            if ((*env)->ExceptionCheck(env)) return 0;
         }
 
         if (miniexp_symbol("word") == type) {
             (*env)->CallVoidMethod(env, textBuilder, addSpaceId);
+            if ((*env)->ExceptionCheck(env)) return 0;
             //coords.Append(Rect(rect.x + rect.dx, rect.y, 2, rect.dy));
         }
         item = miniexp_cdr(item);
     }
 
     while (miniexp_consp(str)) {
-        extractText(env, str, textBuilder, height);
+        extractText(env, str, textBuilder, height, owner);
+        if ((*env)->ExceptionCheck(env)) return 0;
         item = miniexp_cdr(item);
         str = miniexp_car(item);
     }
@@ -603,11 +673,11 @@ JNI_FN(DjvuDocument_getText)(JNIEnv *env, jclass clazz, jlong contextl, jlong do
     ddjvu_pageinfo_t info;
     ddjvu_status_t status = ddjvu_document_get_pageinfo(doc, pageNumber, &info);
     if (status == DDJVU_JOB_OK) {
-        extractText(env, pagetext, textBuilder, info.height);
+        extractText(env, pagetext, textBuilder, info.height, clazz);
     }
     /* The tree is rooted in the document until released, see getOutline. */
     ddjvu_miniexp_release(doc, pagetext);
-    return status == DDJVU_JOB_OK ? textBuilder : NULL;
+    return status == DDJVU_JOB_OK && !(*env)->ExceptionCheck(env) ? textBuilder : NULL;
 }
 
 static int qMax(int a, int b) {
@@ -676,7 +746,7 @@ miniexp_get_rect(miniexp_t *r, JNIEnv *env, jclass rectFClass, jmethodID ctor, i
 
 static jboolean
 miniexp_get_text(JNIEnv *env, miniexp_t exp, jobject stringBuilder, jobject positions, int *state,
-                 jclass rectFClass, jmethodID ctor, jmethodID addToList, int pageHeight) {
+                 jclass rectFClass, jmethodID ctor, jmethodID addToList, int pageHeight, jclass owner) {
 
     miniexp_t type = miniexp_car(exp);
     int typenum = parse_text_type(type);
@@ -692,41 +762,41 @@ miniexp_get_text(JNIEnv *env, miniexp_t exp, jobject stringBuilder, jobject posi
     *state = qMax(*state, typenum);
 
 
-    jstring space = (*env)->NewStringUTF(env, " ");
     jstring newLine = (*env)->NewStringUTF(env, "\n");
+    if (newLine == NULL) {
+        (*env)->DeleteLocalRef(env, rect);
+        return 0;
+    }
 
     if (miniexp_stringp(s) && !miniexp_cdr(r)) {
-        //result += (state >= 2) ? "\n" : (state >= 1) ? " " : "";
-        if (*state >= 2) {
-            (*env)->CallBooleanMethod(env, positions, addToList, rect);
-            (*env)->CallBooleanMethod(env, stringBuilder, addToList, newLine);
-        } else if (*state >= 1) {
-            (*env)->CallBooleanMethod(env, positions, addToList, rect);
-            (*env)->CallBooleanMethod(env, stringBuilder, addToList, newLine);
-        } else {
-            //add empty?
+        jstring string = newDocumentString(env, owner, miniexp_to_str(s));
+        if (string != NULL && !(*env)->ExceptionCheck(env)) {
+            if (*state >= 1) {
+                (*env)->CallBooleanMethod(env, positions, addToList, rect);
+                if (!(*env)->ExceptionCheck(env)) {
+                    (*env)->CallBooleanMethod(env, stringBuilder, addToList, newLine);
+                }
+            }
+            *state = -1;
+
+            if (!(*env)->ExceptionCheck(env)) (*env)->CallBooleanMethod(env, positions, addToList, rect);
+            if (!(*env)->ExceptionCheck(env)) (*env)->CallBooleanMethod(env, stringBuilder, addToList, string);
         }
-        *state = -1;
-
-        (*env)->CallBooleanMethod(env, positions, addToList, rect);
-
-        jstring string = (*env)->NewStringUTF(env, miniexp_to_str(s));
-        (*env)->CallBooleanMethod(env, stringBuilder, addToList, string);
-        (*env)->DeleteLocalRef(env, string);
-
+        if (string != NULL) (*env)->DeleteLocalRef(env, string);
         r = miniexp_cdr(r);
     }
 
-    (*env)->DeleteLocalRef(env, space);
     (*env)->DeleteLocalRef(env, newLine);
     (*env)->DeleteLocalRef(env, rect);
 
-    while (miniexp_consp(s)) {
+    while (!(*env)->ExceptionCheck(env) && miniexp_consp(s)) {
         miniexp_get_text(env, s, stringBuilder, positions, state, rectFClass, ctor, addToList,
-                         pageHeight);
+                         pageHeight, owner);
         r = miniexp_cdr(r);
         s = miniexp_car(r);
     }
+
+    if ((*env)->ExceptionCheck(env)) return 0;
 
     if (r)
         return 0;
@@ -844,25 +914,47 @@ JNI_FN(DjvuDocument_getPageLinks)(JNIEnv *env, jclass type, jlong contextl, jlon
             x0 = r.x; y0 = r.y; x1 = r.x + r.w; y1 = r.y + r.h;
         }
 
-        jstring url = (*env)->NewStringUTF(env, href);
+        jstring url = newDocumentString(env, type, href);
+        if (url == NULL || (*env)->ExceptionCheck(env)) {
+            if (url != NULL) (*env)->DeleteLocalRef(env, url);
+            if ((*env)->ExceptionCheck(env)) break;
+            continue;
+        }
         jobject rect = (*env)->NewObject(env, rectFClass, ctor,
                                          (float) x0, (float) (height - y1), (float) x1, (float) (height - y0));
-        if (url != NULL && rect != NULL) {
+        if (rect != NULL && !(*env)->ExceptionCheck(env)) {
             (*env)->CallBooleanMethod(env, urlList, addToList, url);
-            (*env)->CallBooleanMethod(env, rectList, addToList, rect);
-            count++;
+            if (!(*env)->ExceptionCheck(env)) (*env)->CallBooleanMethod(env, rectList, addToList, rect);
+            if (!(*env)->ExceptionCheck(env)) count++;
         }
-        if (url != NULL) (*env)->DeleteLocalRef(env, url);
+        (*env)->DeleteLocalRef(env, url);
         if (rect != NULL) (*env)->DeleteLocalRef(env, rect);
+        if ((*env)->ExceptionCheck(env)) break;
     }
 done:
     if (links) free(links);
     if (mapper) ddjvu_rectmapper_release(mapper);
     ddjvu_miniexp_release(doc, anno);
     LOGI("Page %i has %i links", pageNumber, count);
-    return count > 0;
+    return !(*env)->ExceptionCheck(env) && count > 0;
 }
 
+#ifdef ORION_FOR_ANDROID
+JNIEXPORT jint JNICALL
+JNI_FN(DjvuDocument_resolvePageByNameUtf8)(JNIEnv *env, jclass type, jlong docl, jbyteArray jname) {
+    if (jname == NULL) return -1;
+    const jsize length = (*env)->GetArrayLength(env, jname);
+    if (length < 1) return -1;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, jname, NULL);
+    if (bytes == NULL) return -1;
+    int page = -1;
+    if (bytes[length - 1] == 0 && memchr(bytes, 0, (size_t) (length - 1)) == NULL) {
+        page = ddjvu_document_search_pageno((ddjvu_document_t *) docl, (const char *) bytes);
+    }
+    (*env)->ReleaseByteArrayElements(env, jname, bytes, JNI_ABORT);
+    return page;
+}
+#else
 JNIEXPORT jint JNICALL
 JNI_FN(DjvuDocument_resolvePageByName)(JNIEnv *env, jclass type, jlong docl, jstring jname) {
     ddjvu_document_t *doc = (ddjvu_document_t *) docl;
@@ -872,6 +964,7 @@ JNI_FN(DjvuDocument_resolvePageByName)(JNIEnv *env, jclass type, jlong docl, jst
     (*env)->ReleaseStringUTFChars(env, jname, name);
     return pageno;
 }
+#endif
 
 JNIEXPORT jboolean JNICALL
 JNI_FN(DjvuDocument_getPageText)(JNIEnv *env, jclass type, jlong contextl, jlong docl, jint pageNumber, jobject stringBuilder,
@@ -923,7 +1016,7 @@ JNI_FN(DjvuDocument_getPageText)(JNIEnv *env, jclass type, jlong contextl, jlong
         int state = -1;
         result = miniexp_get_text(env, pagetext, stringBuilder, positionList, &state, rectFClass,
                                   ctor,
-                                  addToList, dinfo.height);
+                                  addToList, dinfo.height, type);
     }
 
 done:

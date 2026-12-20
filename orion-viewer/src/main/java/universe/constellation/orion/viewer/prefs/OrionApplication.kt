@@ -19,6 +19,7 @@
 
 package universe.constellation.orion.viewer.prefs
 
+import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.dpad.seedFlipKeys
 import android.app.Activity
 import android.app.ActivityManager
@@ -71,6 +72,7 @@ import universe.constellation.orion.viewer.formats.setArchivesAsComics
 import universe.constellation.orion.viewer.isTraceEnabled
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.logger
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 import universe.constellation.orion.viewer.prefs.GlobalOptions.Companion.DEFAULT_LANGUAGE
 import universe.constellation.orion.viewer.test.IdlingResource
 import java.io.File
@@ -194,15 +196,15 @@ class OrionApplication : Application(), DefaultLifecycleObserver {
             if (document !is PdfDocument) shrinkMupdfStore(keepPercent, "trim")
             document?.trimCache(keepPercent)
         } catch (e: Exception) {
-            log("Cache trim failed for $document", e)
-            analytics.error(e)
+            log("Cache trim failed: " + e.javaClass.simpleName)
+            analytics.error(e.safeDocumentDiagnostic(), "Document cache trim failed")
             return
         }
         val tookMs = (System.nanoTime() - start) / 1_000_000
         val after = ProcessMemory.snapshot()
         lastTrimHeapMb = after.nativeHeapMb
         lastTrimKeepPercent = keepPercent
-        log("Memory trim, level $level: ${document ?: "no document"} cache kept at $keepPercent% in ${tookMs}ms, native heap ${before}M -> ${after.nativeHeapMb}M, $after, since last report: skipped $skippedTrims, unreported $unreportedTrims")
+        log("Memory trim, level $level: ${document?.javaClass?.simpleName ?: "no document"} cache kept at $keepPercent% in ${tookMs}ms, native heap ${before}M -> ${after.nativeHeapMb}M, $after, since last report: skipped $skippedTrims, unreported $unreportedTrims")
         /* Without a book there is next to nothing to trim: such events were about a quarter of all
            and only noise (a 4 MB heap), so they aren't reported. The trim itself still runs. */
         if (document == null) return
@@ -288,7 +290,15 @@ class OrionApplication : Application(), DefaultLifecycleObserver {
 
     //temporary hack
     fun processBookOptionChange(key: String, value: Any) {
-        viewActivity?.controller?.run {
+        processOwnedBookOptionChange(viewActivity?.controller, key, value)
+    }
+
+    internal fun processOwnedBookOptionChange(
+        owner: Controller?,
+        key: String,
+        value: Any,
+    ) {
+        owner?.run {
             when (key) {
                 "walkOrder" -> changetWalkOrder(value as String)
                 "pageLayout" -> changetPageLayout(value as Int)

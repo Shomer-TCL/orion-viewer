@@ -3,6 +3,7 @@ package universe.constellation.orion.viewer
 import android.app.Activity
 import android.content.Context
 import android.util.Xml
+import android.widget.Toast
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
@@ -16,6 +17,8 @@ import java.lang.reflect.Modifier
 
 private const val CURRENT_VERSION = 5
 
+private enum class BookStateLoad { LOADED, UNAVAILABLE, FUTURE_VERSION }
+
 fun loadBookParameters(
     activity: Activity,
     filePath: String,
@@ -26,17 +29,17 @@ fun loadBookParameters(
     /* Named after the book, so a long title (as a percent-encoded uri, say) must be fitted into
        the file name limit: over it the parameters could be neither saved nor loaded. */
     val fileData = fitFileName(filePath.substring(idx + 1) + "." + file.length() + ".xml")
-    var lastPageInfo = LastPageInfo()
-    var successfull = false
-    try {
-        successfull = lastPageInfo.load(activity, fileData)
+    val restored = LastPageInfo()
+    val outcome = try {
+        restored.load(activity, fileData)
     } catch (e: Exception) {
-        log("Error on restore book options", e)
+        log("Error on restore book options")
+        log(e.safeDocumentDiagnostic())
+        BookStateLoad.UNAVAILABLE
     }
-    if (!successfull) {
-        lastPageInfo = createDefaultLastPageInfo(defaultInitializer)
-    }
-    lastPageInfo.fileData = fileData
+    val lastPageInfo = if (outcome == BookStateLoad.LOADED) restored else createDefaultLastPageInfo(defaultInitializer)
+    // A newer app owns these bytes. All saves already skip a book with no state-file target.
+    lastPageInfo.fileData = fileData.takeUnless { outcome == BookStateLoad.FUTURE_VERSION }
     lastPageInfo.openingFileName = filePath
     lastPageInfo.simpleFileName = filePath.substring(idx + 1)
     lastPageInfo.fileSize = file.length()
@@ -68,44 +71,52 @@ fun writeValue(serializer: XmlSerializer, name: String?, value: String?) {
 
 
 fun LastPageInfo.save(activity: OrionBaseActivity) {
-    var writer: OutputStreamWriter? = null
-    log("Saving book parameters in $fileData")
+    val name = fileData ?: return
+    log("Saving book parameters")
+    var stage: File? = null
     try {
-        val serializer = Xml.newSerializer()
-        writer = OutputStreamWriter(activity.openFileOutput(fileData, Context.MODE_PRIVATE))
-        serializer.setOutput(writer)
-        serializer.startDocument("UTF-8", true)
-        val nameSpace = ""
-        serializer.startTag(nameSpace, "bookParameters")
-        serializer.attribute(nameSpace, "version", "" + CURRENT_VERSION)
-        val fields = LastPageInfo::class.java.fields
-        for (field in fields) {
-            try {
-                val modifiers = field.modifiers
-                if (modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
-                    writeValue(serializer, field.name, field[this].toString())
+        val target = activity.getFileStreamPath(name)
+        val directory = target.absoluteFile.parentFile ?: throw IOException("No book preferences directory")
+        val pending = File.createTempFile(".orion-book-state-", ".tmp", directory)
+        stage = pending
+        OutputStreamWriter(activity.openFileOutput(pending.name, Context.MODE_PRIVATE)).use { writer ->
+            val serializer = Xml.newSerializer()
+            serializer.setOutput(writer)
+            serializer.startDocument("UTF-8", true)
+            val nameSpace = ""
+            serializer.startTag(nameSpace, "bookParameters")
+            serializer.attribute(nameSpace, "version", "" + CURRENT_VERSION)
+            val fields = LastPageInfo::class.java.fields
+            for (field in fields) {
+                try {
+                    val modifiers = field.modifiers
+                    if (modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
+                        writeValue(serializer, field.name, field[this].toString())
+                    }
+                } catch (e: IllegalAccessException) {
+                    log(e.safeDocumentDiagnostic())
                 }
-            } catch (e: IllegalAccessException) {
-                log(e)
             }
+            serializer.endTag(nameSpace, "bookParameters")
+            serializer.endDocument()
         }
-        serializer.endTag(nameSpace, "bookParameters")
-        serializer.endDocument()
+        // The old private file is opened neither for truncation nor for a copy fallback.
+        if (!pending.renameTo(target)) throw IOException("Couldn't replace saved book preferences")
+        stage = null
     } catch (e: IOException) {
-        activity.analytics.error(e)
-        showAndLogError(activity, "Couldn't save book preferences", e)
+        activity.analytics.error(e.safeDocumentDiagnostic(), "Could not save book preferences")
+        showBookStateError(activity, "Couldn't save book preferences", e)
     } finally {
-        if (writer != null) {
-            try {
-                writer.close()
-            } catch (e: IOException) {
-                log(e)
-            }
-        }
+        stage?.delete()
     }
 }
 
-private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
+private fun showBookStateError(activity: Activity, message: String, error: Exception) {
+    Toast.makeText(activity, "$message: ${error.message}", Toast.LENGTH_LONG).show()
+    log(error.safeDocumentDiagnostic())
+}
+
+private fun LastPageInfo.load(activity: Activity, filePath: String): BookStateLoad {
     var reader: InputStreamReader? = null
     try {
         reader = InputStreamReader(activity.openFileInput(filePath))
@@ -120,53 +131,50 @@ private fun LastPageInfo.load(activity: Activity, filePath: String): Boolean {
                 val name = xpp.name
                 if ("bookParameters" == name) {
                     fileVersion = Integer.valueOf(xpp.getAttributeValue("", "version"))
+                    if (xpp.depth == 1 && fileVersion > CURRENT_VERSION) return BookStateLoad.FUTURE_VERSION
                 } else {
                     try {
                         val rawValue = xpp.getAttributeValue("", "value")
-                        val f = javaClass.getField(name)
-                        var value: Any
-                        val type = f.type
-                        if (type == Int::class.javaPrimitiveType) {
-                            value = Integer.valueOf(rawValue)
-                            value = upgrade(fileVersion, name, value)
-                        } else if (type == Boolean::class.javaPrimitiveType) {
-                            value = java.lang.Boolean.valueOf(rawValue)
-                        } else if (type == String::class.java) {
-                            value = rawValue
-                        } else {
-                            log("Error on deserializing field $name = $rawValue")
-                            continue
+                        val field = javaClass.getField(name)
+                        // Keep restore on the same persisted fields as save. Every tag still advances.
+                        if (field.modifiers and (Modifier.TRANSIENT or Modifier.STATIC) == 0) {
+                            when (field.type) {
+                                Int::class.javaPrimitiveType -> field[this] = upgrade(fileVersion, name, Integer.valueOf(rawValue))
+                                Boolean::class.javaPrimitiveType -> field[this] = java.lang.Boolean.valueOf(rawValue)
+                                // An absent attribute is not a stored String value.
+                                String::class.java -> rawValue?.let { field[this] = it }
+                                else -> log("Unsupported book preferences field type")
+                            }
                         }
-                        javaClass.getField(name)[this] = value
                     } catch (e: IllegalAccessException) {
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     } catch (e: NoSuchFieldException) {
                         //skip
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     } catch (e: NumberFormatException) {
-                        log(e)
+                        log(e.safeDocumentDiagnostic())
                     }
                 }
             }
             eventType = xpp.next()
         }
-        return true
+        return BookStateLoad.LOADED
     } catch (e: FileNotFoundException) {
         //do nothing
     } catch (e: XmlPullParserException) {
-        showAndLogError(activity, "Couldn't parse book parameters", e)
+        showBookStateError(activity, "Couldn't parse book parameters", e)
     } catch (e: IOException) {
-        showAndLogError(activity, "Couldn't parse book parameters", e)
+        showBookStateError(activity, "Couldn't parse book parameters", e)
     } finally {
         if (reader != null) {
             try {
                 reader.close()
             } catch (e: IOException) {
-                e.printStackTrace() //To change body of catch statement use File | Settings | File Templates.
+                log(e.safeDocumentDiagnostic())
             }
         }
     }
-    return false
+    return BookStateLoad.UNAVAILABLE
 }
 
 fun LastPageInfo.upgrade(fromVersion: Int, name: String, value: Int): Int {

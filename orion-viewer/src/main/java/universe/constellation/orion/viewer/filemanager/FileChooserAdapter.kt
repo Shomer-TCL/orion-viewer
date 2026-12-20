@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.R
@@ -49,25 +50,31 @@ class FileChooserAdapter(
     var currentFolder: File = startFolder
         private set
 
-    suspend fun changeFolderAsync(file: File) {
+    suspend fun changeFolderAsync(file: File): Boolean? {
         try {
             val result = withContext(Dispatchers.IO) {
                 listFolderFiles(file)
             }
 
-            currentFolder = result.first
+            currentFolder = file
             currentList.clear()
-            currentList = result.second
-            hasParent = result.third
+            currentList = result.files
+            hasParent = result.hasParent
 
             notifyDataSetChanged()
+            return result.readable
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log(e)
+            return null
         }
     }
 
 
-    private fun listFolderFiles(newFolder: File): Triple<File, ArrayList<File>, Boolean> {
+    private data class FolderListing(val files: ArrayList<File>, val hasParent: Boolean, val readable: Boolean)
+
+    private fun listFolderFiles(newFolder: File): FolderListing {
         val result = ArrayList<File>()
 
         val hasParent = newFolder.parentFile?.let {
@@ -75,7 +82,13 @@ class FileChooserAdapter(
             true
         } ?: false
 
-        val children = newFolder.listFiles(filter)?.let {
+        val listing = try {
+            newFolder.listFiles(filter)
+        } catch (e: SecurityException) {
+            log(e)
+            null
+        }
+        val children = listing?.let {
             it.sortWith (
                 Comparator { f1, f2 ->
                     if (f1.isDirectory != f2.isDirectory) {
@@ -89,7 +102,7 @@ class FileChooserAdapter(
 
         result.addAll(children)
 
-        return Triple(newFolder, result, hasParent)
+        return FolderListing(result, hasParent, listing != null)
     }
 
     override fun getCount(): Int {
@@ -128,7 +141,7 @@ class FileChooserAdapter(
                 return@FilenameFilter false
             }
 
-            val extension = filename.fileExtension.lowercase(Locale.getDefault())
+            val extension = filename.fileExtension.lowercase(Locale.ROOT)
             extension.isSupportedFileExt ||
                     extension.isArchiveFileExt && OrionApplication.instance.options.OPEN_ARCHIVES_AS_COMICS.value
         }

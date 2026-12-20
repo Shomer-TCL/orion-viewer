@@ -30,6 +30,12 @@ import universe.constellation.orion.viewer.R
  */
 class ActionListActivity : OrionBaseActivity() {
 
+    companion object {
+        const val EXTRA_EDIT_TOKEN = "orion.action_edit_token"
+        const val EXTRA_TAP_CELL = "orion.action_tap_cell"
+        const val EXTRA_EDIT_TYPE = "type"
+    }
+
     private val collapsed = HashSet<ActionGroup>()
 
     private var query = ""
@@ -42,7 +48,9 @@ class ActionListActivity : OrionBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         onOrionCreate(savedInstanceState, R.layout.actions_selection, false)
 
-        val type = intent.getIntExtra("type", 0)
+        val type = intent.getIntExtra(EXTRA_EDIT_TYPE, 0)
+        val requestToken = intent.getStringExtra(EXTRA_EDIT_TOKEN)
+        val tapCell = intent.getIntExtra(EXTRA_TAP_CELL, -1)
         val header = findViewById<TextView>(R.id.actions_header)
         header.setText(if (type == 0) R.string.short_click else if (type == 1) R.string.long_click else R.string.binding_click)
         val keyCode = intent.getIntExtra("keyCode", 0)
@@ -110,6 +118,9 @@ class ActionListActivity : OrionBaseActivity() {
                     result.putExtra("code", row.code)
                     result.putExtra("keyCode", keyCode)
                     result.putExtra("isLong", isLong)
+                    result.putExtra(EXTRA_EDIT_TYPE, type)
+                    result.putExtra(EXTRA_EDIT_TOKEN, requestToken)
+                    result.putExtra(EXTRA_TAP_CELL, tapCell)
                     setResult(RESULT_OK, result)
                     finish()
                 }

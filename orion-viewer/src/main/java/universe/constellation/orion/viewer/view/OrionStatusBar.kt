@@ -76,6 +76,8 @@ class StatusBar(
         shownLastPageLabel = null
         this.page.text = "?"
         this.offset.text = "[?, ?]"
+        pageMap.resetViewport()
+        updateOffsetViews()
     }
 
     /** The offset as text or as a map of the page; the map hides while the whole page is shown. */

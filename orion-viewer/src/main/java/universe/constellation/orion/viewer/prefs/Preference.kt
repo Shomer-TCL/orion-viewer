@@ -20,10 +20,10 @@ class Preference<T>(val key: String, val defaultValue: T, val extractor: Prefere
 internal inline fun <reified T> GlobalOptions.pref(key: String, defaultValue: T, stringAsInt: Boolean = false): Preference<T> {
     val extractor: Preference<T>.() -> T = when (T::class) {
         String::class -> {
-            { this@pref.prefs.getString(this.key, this.defaultValue as String) as T }
+            { this@pref.readStringOption(this.key, this.defaultValue as String) as T }
         }
         Boolean::class -> {
-            { this@pref.prefs.getBoolean(this.key, this.defaultValue as Boolean) as T }
+            { this@pref.readBooleanOption(this.key, this.defaultValue as Boolean) as T }
         }
 
         Int::class -> {

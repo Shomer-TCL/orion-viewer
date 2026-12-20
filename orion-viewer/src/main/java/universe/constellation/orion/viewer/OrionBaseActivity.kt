@@ -42,6 +42,7 @@ import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import com.google.android.material.color.MaterialColors
 import universe.constellation.orion.viewer.device.AndroidDevice
 import universe.constellation.orion.viewer.dpad.installSoftKeyBar
+import universe.constellation.orion.viewer.dpad.OkHold
 import universe.constellation.orion.viewer.dpad.isMenuKey
 import universe.constellation.orion.viewer.dpad.setSoftKeyLabels
 import universe.constellation.orion.viewer.dpad.markPreferenceRows
@@ -112,32 +113,37 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
         }
     }
 
-    //Shomer copy: the left soft key and MENU open the screen's menu (see dpad/MenuList.kt)
-    private var menuKeyDown = false
+    // Left/MENU opens the screen's menu; right is Back outside the viewer.
+    private val screenShortcuts = OkHold()
+    private var shortcutView: View? = null
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        //Shomer copy: the right soft key is Back on every screen but the viewer (there it runs its key binding)
-        if (event.keyCode == KeyEvent.KEYCODE_SOFT_RIGHT && showsSoftKeyBar() && this !is OrionViewerActivity) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                onBackPressedDispatcher.onBackPressed()
-            }
-            return true
+        val right = event.keyCode == KeyEvent.KEYCODE_SOFT_RIGHT &&
+            showsSoftKeyBar() && this !is OrionViewerActivity
+        val menu = isMenuKey(event.keyCode) && hasAppMenu()
+        if (!right && !menu) {
+            screenShortcuts.clear()
+            return super.dispatchKeyEvent(event)
         }
-        if (isMenuKey(event.keyCode) && hasAppMenu()) {
-            when (event.action) {
-                KeyEvent.ACTION_DOWN -> {
-                    if (event.repeatCount == 0) menuKeyDown = true
-                    return true
-                }
-                KeyEvent.ACTION_UP -> {
-                    val wasDown = menuKeyDown
-                    menuKeyDown = false
-                    if (wasDown && !event.isCanceled) openAppMenu()
-                    return true
-                }
-            }
+        val decor = window.decorView
+        if (shortcutView !== decor) {
+            screenShortcuts.clear()
+            shortcutView = decor
+            screenShortcuts.bindTo(decor)
         }
-        return super.dispatchKeyEvent(event)
+        screenShortcuts.onKey(event) {
+            val focus = currentFocus
+            OkHold.Target(
+                stillOwns = {
+                    !isFinishing && window.decorView === decor && currentFocus === focus &&
+                        (if (right) showsSoftKeyBar() else hasAppMenu())
+                },
+                click = { if (right) onBackPressedDispatcher.onBackPressed() else openAppMenu() },
+                hold = null,
+                release = {},
+            )
+        }
+        return true
     }
 
     /** Shomer copy: whether this screen gets the soft-key label bar (the key binder captures every key, so not there). */
@@ -192,18 +198,31 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
         return super.onOptionsItemSelected(item)
     }
 
+    @Volatile
+    private var orionActivityDestroyed = false
+
+    // Activity.isDestroyed() is API 17; this owner flag is safe on all supported versions.
+    fun hasOrionActivityDestroyed(): Boolean = orionActivityDestroyed
+
+    protected fun markOrionActivityDestroyed() {
+        orionActivityDestroyed = true
+    }
+
     override fun onDestroy() {
+        markOrionActivityDestroyed()
         super.onDestroy()
         device?.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) screenShortcuts.clear()
         if (hasFocus) {
             device?.onWindowGainFocus()
         }
     }
 
     override fun onPause() {
+        screenShortcuts.clear()
         super.onPause()
         device?.onPause()
     }

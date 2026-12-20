@@ -5,9 +5,7 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import androidx.core.math.MathUtils
-import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.Job
 import universe.constellation.orion.viewer.BuildConfig
 import universe.constellation.orion.viewer.Controller
 import universe.constellation.orion.viewer.LastPageInfo
@@ -18,6 +16,7 @@ import universe.constellation.orion.viewer.layout.LayoutPosition
 import universe.constellation.orion.viewer.layout.calcPageLayout
 import universe.constellation.orion.viewer.log
 import universe.constellation.orion.viewer.logTrace
+import universe.constellation.orion.viewer.safeDocumentDiagnostic
 import universe.constellation.orion.viewer.offsetAtFraction
 import universe.constellation.orion.viewer.selection.PageAndSelection
 import kotlin.math.abs
@@ -47,13 +46,14 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         scene.invalidate()
     }
 
-    class Callback(val page: Int, val job: CompletableJob, val body: (PageInfo) -> Unit)
+    private class DeferredScroll(val page: PageView, val move: (PageView, PageInfo) -> Unit)
 
     private val analytics = controller.activity.analytics
 
     private val handler = CoroutineExceptionHandler { _, ex ->
-        errorInDebug("Processing error in PageLayoutManager", ex)
-        analytics.error(ex)
+        val diagnostic = ex.safeDocumentDiagnostic()
+        errorInDebug("Processing error in PageLayoutManager", diagnostic)
+        analytics.error(diagnostic, "Reader layout processing failed")
     }
 
     val bitmapManager: BitmapManager = BitmapManager(this)
@@ -69,7 +69,19 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     private val PageView.isActiveOrOnScreen: Boolean
         get() = isOnScreen || pageNum == activePage
 
-    private var onPageSizeCalculatedCallback: Callback? = null
+    private var pendingScroll: DeferredScroll? = null
+    private var destroyed = false
+
+    private fun ownsScene(): Boolean =
+        !destroyed && scene.pageLayoutManager === this && controller.rootJob.isActive
+
+    private fun ownsPage(page: PageView): Boolean =
+        ownsScene() && activePages.any { it === page }
+
+    private fun retirePage(page: PageView) {
+        if (pendingScroll?.page === page) pendingScroll = null
+        page.destroy()
+    }
 
     var isSinglePageMode = false
 
@@ -110,6 +122,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     fun forcePageUpdate() {
+        if (!ownsScene()) return
         activePages.forEach {
             it.invalidateAndUpdate()
             logTrace { "Page force update " + it.pageNum }
@@ -117,10 +130,9 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     fun destroy() {
-        activePages.forEach {
-            it.destroy()
-        }
-        activePages.clear()
+        if (destroyed) return
+        destroyed = true
+        destroyPages()
     }
 
     /**
@@ -129,6 +141,8 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
      * the picture in place, a finger move included. [endFocus] is where the fingers ended.
      */
     fun performTouchZoom(zoom: Float, endFocus: PointF, offsetX: Float, offsetY: Float) {
+        if (!ownsScene()) return
+        pendingScroll = null
         activePages.forEach {
             it.invalidateAndDecreaseToCalcGeom()
         }
@@ -204,6 +218,8 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     fun doScroll(xPos: Float, yPos: Float, distanceX: Float, distanceY: Float) {
+        if (!ownsScene()) return
+        pendingScroll = null
         scene.unfreeze()
         setSinglePageMode(false, -1)
         doScrollAndDoRendering(xPos, yPos, distanceX, distanceY)
@@ -266,6 +282,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     private val toDestroy = hashSetOf<PageView>()
 
     fun updateCacheAndRender() {
+        if (!ownsScene()) return
 //        logNativeMemory("scroll: ${activePages.size} active pages")
         updateCache()
 
@@ -306,7 +323,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
             val oldState = f.state
             if (head && !s.isActiveOrOnScreen && !f.isActiveOrOnScreen) {
                 toDestroy.add(f)
-                f.destroy()
+                retirePage(f)
                 logTrace { "updateCache: ${f.pageNum} destroyed" }
             } else {
                 head = false
@@ -321,7 +338,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
             val oldState = f.state
             if (head && !s.isActiveOrOnScreen && !f.isActiveOrOnScreen) {
                 if (toDestroy.add(f)) {
-                    f.destroy()
+                    retirePage(f)
                     logTrace { "updateCache: ${f.pageNum} destroyed" }
                 }
             } else {
@@ -355,6 +372,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     internal fun uploadPrevPage(page: PageView, addIfAbsent: Boolean = false): PageView? {
+        if (!ownsPage(page)) return null
         if (page.pageNum <= 0) return null
         val prevPageNum = page.pageNum - 1
         val existingPage = activePages.firstOrNull { it.pageNum == prevPageNum }
@@ -378,6 +396,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
     }
 
     internal fun uploadNextPage(page: PageView, addIfAbsent: Boolean = false): PageView? {
+        if (!ownsPage(page)) return null
         val nextPageNum = page.pageNum + 1
         if (nextPageNum >= controller.pageCount) return null
         val existingPage = activePages.firstOrNull { it.pageNum == nextPageNum }
@@ -566,6 +585,14 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         }
     }
 
+    /** Opens a replacement restore page at its normal forward-reading start. */
+    internal fun renderPageAtStart(pageNum: Int, isTapNavigation: Boolean): PageView? =
+        renderPageAt(pageNum, 0, 0, isTapNavigation) { page, info ->
+            val start = page.layoutInfo.deepCopy()
+            controller.layoutStrategy.reset(start, info, forward = true)
+            scrollLaidOutPageTo(page, -start.x.offset, -start.y.offset, isTapNavigation)
+        }
+
     /**
      * Moves an already laid out page so that its viewport lands at (x, y). Valid only once the
      * page size is known, i.e. from the [renderPageAt] doScroll callback: the move is a delta
@@ -590,6 +617,8 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         isTapNavigation: Boolean = false,
         doScroll: (PageView, PageInfo) -> Unit = { page, _ -> scrollLaidOutPageTo(page, x, y, isTapNavigation) }
     ): PageView? {
+        if (!ownsScene()) return null
+        pendingScroll = null
         logTrace { "RenderPageAt page=$pageNum x=$x y=$y isTapNavigation=$isTapNavigation" }
         scene.unfreeze()
         setSinglePageMode(isTapNavigation, pageNum)
@@ -629,26 +658,18 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
             newPage
         }
 
-        onPageSizeCalculatedCallback?.job?.cancel()
+        if (!ownsPage(page)) return null
         if (page.state == PageState.SIZE_AND_BITMAP_CREATED) {
-            logTrace { "onPageSizeCalculatedCallback: inplace" }
-            onPageSizeCalculatedCallback = null
-            val completed = page.pageInfo!!
-            doScroll(page, completed) //TODO process errors
+            doScroll(page, page.pageInfo!!)
         } else {
-            if (page.state == PageState.SIZE_AND_BITMAP_CREATED) {
-                dump()
-                errorInDebug("Unexpected state ${page.pageNum} + ${page.pageInfoJob.isCompleted}")
-            }
-            onPageSizeCalculatedCallback = Callback(pageNum, Job(controller.rootJob)) {
-                logTrace { "onPageSizeCalculatedCallback: call" }
-                doScroll(page, it)
-            }
+            // The PageView owns its asynchronous geometry work; the manager only owns this request.
+            pendingScroll = DeferredScroll(page, doScroll)
         }
         return page
     }
 
     private fun destroyPages() {
+        pendingScroll = null
         log("Destroying all pages in layout manager")
         val iterator = activePages.iterator()
         for (page in iterator) {
@@ -688,6 +709,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         info: PageInfo,
         operation: Operation
     ) {
+        if (!ownsPage(updatedView)) return
         logTrace { "onSizeCalculated ${updatedView.pageNum}: ${updatedView.layoutData} old=$oldArea" }
         val delta = updatedView.wholePageRect.height() - oldArea.height()
 
@@ -710,13 +732,14 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
             }
         }
 
-        val callback = onPageSizeCalculatedCallback
-        val job = if (callback?.page == updatedView.pageNum) {
-            onPageSizeCalculatedCallback = null
-            callback.body(info)
-            callback.job
-        } else {
-            null
+        val request = pendingScroll
+        if (request != null && request.page === updatedView) {
+            pendingScroll = null
+            request.move(updatedView, info)
+            if (!ownsPage(updatedView)) {
+                if (ownsScene()) scene.invalidate()
+                return
+            }
         }
 
         updatedView.updateState()

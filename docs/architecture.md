@@ -10,11 +10,10 @@ contributors and as a reference when reviewing pull requests.
 
 ```
 orion-viewer/        Android application module — activities, views, dialogs, preferences
-common/              Kotlin Multiplatform module (commonMain / androidMain / linuxLibMain):
+common/              Kotlin Multiplatform module (commonMain / androidMain / jvmMain):
                      document model, geometry, layout strategy, LastPageInfo
-tree-view-list-android/  Vendored tree-view widget used by outline navigation
 nativeLibs/          MuPDF and DjVuLibre native modules (djvuModule, mupdfModule)
-native/              Native sources (not part of settings.gradle by default)
+desktop/             JVM desktop viewer sources (not included in the root settings.gradle)
 utils/               Build/dev helper scripts
 fastlane/            Store metadata
 ```
@@ -24,7 +23,7 @@ Modules are wired in `settings.gradle`; SDK levels and the Kotlin version live i
 
 The `common` module is the reason document-model classes such as
 `common/.../document/Document.kt` use `expect`/`actual` declarations — it is compiled for Android
-and for a Linux host target.
+and for the plain JVM target used by shared-model tests.
 
 Source is a mix of Kotlin and legacy Java. New code is Kotlin; several dialogs and preference
 helpers are still Java (`dialog/SearchDialog.java`, `prefs/TemporaryOptions.java`,
@@ -358,10 +357,10 @@ Bookmarks are stored in a SQLite database and managed by `bookmarks/BookmarkAcce
 
 ### 9.2 Outline (Table of Contents)
 
-The outline is provided by the document engine and displayed using a tree-view widget.
+The outline is provided by the document engine and displayed as expandable rows in a RecyclerView.
 
 - `outline/showOutline.kt` is the entry point for displaying the TOC dialog.
-- `outline/OutlineAdapter.kt` bridges the document's `OutlineItem` tree to the `tree-view-list-android` widget.
+- `outline/OutlineAdapter.kt` uses the document-ordered `OutlineItem` levels to build the visible rows.
 - Tapping an outline item triggers a navigation event in `OrionViewerActivity`.
 
 ---

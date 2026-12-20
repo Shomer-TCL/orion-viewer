@@ -55,10 +55,16 @@
 
     <string name="warn_no_text_in_selection">There is no text in selection!</string>
     <string name="warn_no_outline">Outline is absent!</string>
+    <string name="warn_outline_unavailable">Couldn’t read this book’s outline.</string>
     <string name="outline_tab_history">History</string>
     <string name="outline_expand_all">Expand all</string>
     <string name="outline_collapse_all">Collapse all</string>
     <string name="outline_history_empty">No jumps yet</string>
+    <string name="bookmark_preview_previous">Previous books</string>
+    <string name="bookmark_preview_next">Next books</string>
+    <string name="bookmark_import_in_progress">Importing bookmarks…</string>
+    <string name="bookmark_import_write_busy">Bookmarks are being imported. Try again when the import finishes.</string>
+    <string name="bookmark_import_refresh_failed">Bookmarks were imported, but the list couldn’t refresh</string>
     <string name="outline_history_page">page %1$s</string>
     <string name="link_open_title">Open link?</string>
     <string name="link_open">Open</string>
@@ -76,6 +82,7 @@
     <string name="select_color_mode">Select color mode to switch</string>
 
     <string name="saveFileNameTooltip">FileName.extension</string>
+    <string name="save_file_invalid_name">Enter a file name without a folder path.</string>
     <string name="save">Save</string>
     <string name="about_bug_reporting" translatable="false">Bug reporting: <a href="https://github.com/max-kammerer/orion-viewer/issues">GitHub Issues</a></string>
     <string name="about_discussions" translatable="false">Discussions: <a href="https://github.com/max-kammerer/orion-viewer/discussions">GitHub Discussions</a></string>

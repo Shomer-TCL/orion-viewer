@@ -101,4 +101,5 @@
     <string name="pref_book_page_numbering_desc">Сторінка документа %2$d — це сторінка %1$s в книзі</string>
     <string name="pref_open_links_by_tap_desc">Натискання на посилання в документі відкриває його</string>
     <string name="pref_book_page_numbering_message">Номер, надрукований на поточній сторінці (перший з двох на розвороті). Залиште порожнім, щоб скинути нумерацію.</string>
+    <string name="pref_book_page_numbering_out_of_range">Нумерація сторінок виходить за допустимий діапазон. Попереднє налаштування збережено.</string>
 </resources>

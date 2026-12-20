@@ -16,12 +16,15 @@ import java.io.File
 class RecentListFragment : Fragment(R.layout.history_view) {
 
     private lateinit var listView: ListView
+    private var removeConfirmation: AlertDialog? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         listView = view.findViewById(R.id.list)
         listView.onItemClickListener = AdapterView.OnItemClickListener { parent, _, position, _ ->
-            val entry = parent.getItemAtPosition(position) as GlobalOptions.RecentEntry
+            val adapter = parent.adapter as? RecentListAdapter ?: return@OnItemClickListener
+            val entry = parent.getItemAtPosition(position) as? GlobalOptions.RecentEntry ?: return@OnItemClickListener
+            if (!adapter.globalOptions.hasRecentEntry(entry)) return@OnItemClickListener
             val file = File(entry.path)
             if (file.exists()) {
                 (requireActivity() as OrionFileManagerActivityBase).openFile(file)
@@ -44,17 +47,44 @@ class RecentListFragment : Fragment(R.layout.history_view) {
     }
 
     private fun confirmRemove(position: Int) {
-        val adapter = listView.adapter as? RecentListAdapter ?: return
+        val owner = listView
+        val adapter = owner.adapter as? RecentListAdapter ?: return
         val entry = adapter.getItem(position) ?: return
-        AlertDialog.Builder(requireActivity())
+        if (!adapter.globalOptions.hasRecentEntry(entry)) return
+        closeRemoveConfirmation()
+        val dialog = AlertDialog.Builder(requireActivity())
             .setTitle(entry.lastPathElement)
             .setMessage(R.string.dpad_recent_remove)
-            .setPositiveButton(R.string.dpad_remove) { _, _ ->
-                adapter.remove(entry)
-                adapter.globalOptions.removeRecentEntry(entry)
+            .setPositiveButton(R.string.dpad_remove) { clickedDialog, _ ->
+                if (removeConfirmation === clickedDialog) {
+                    removeCurrentEntry(owner, adapter, entry)
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        removeConfirmation = dialog
+        dialog.setOnDismissListener {
+            if (removeConfirmation === dialog) removeConfirmation = null
+        }
+        dialog.show()
+    }
+
+    private fun removeCurrentEntry(owner: ListView, adapter: RecentListAdapter, entry: GlobalOptions.RecentEntry) {
+        if (view == null || listView !== owner || owner.adapter !== adapter) return
+        if (adapter.globalOptions.removeRecentEntryIfCurrent(entry)) {
+            adapter.remove(entry)
+        }
+    }
+
+    private fun closeRemoveConfirmation() {
+        val previous = removeConfirmation
+        removeConfirmation = null
+        previous?.dismiss()
+    }
+
+    override fun onDestroyView() {
+        closeRemoveConfirmation()
+        super.onDestroyView()
     }
 
     override fun onResume() {
@@ -63,10 +93,12 @@ class RecentListFragment : Fragment(R.layout.history_view) {
     }
 
     private fun updateRecentListAdapter() {
-        listView.adapter = RecentListAdapter(
+        closeRemoveConfirmation()
+        val owner = listView
+        owner.adapter = RecentListAdapter(
             requireActivity(),
             (requireActivity() as OrionFileManagerActivityBase).globalOptions
-        )
+        ) { adapter, entry -> removeCurrentEntry(owner, adapter, entry) }
     }
 
 }

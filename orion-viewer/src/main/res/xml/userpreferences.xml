@@ -34,7 +34,7 @@
             app:fragment="universe.constellation.orion.viewer.prefs.OrionBookPreferencesFragment"
             app:iconSpaceReserved="false" />
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="DEFAULT"
             android:dialogTitle="@string/pref_app_language"
             android:entries="@array/pref_languages_desc"
@@ -50,7 +50,7 @@
         android:title="@string/pref_category_device_parameters"
         app:iconSpaceReserved="false">
 
-        <ListPreference
+        <universe.constellation.orion.viewer.prefs.StoredStringListPreference
             android:defaultValue="10"
             android:dialogTitle="@string/pref_screen_backlight_timeout"
             android:entries="@array/screen_backligth_timeout_desc"
@@ -60,7 +60,7 @@
             android:title="@string/pref_screen_backlight_timeout"
             app:iconSpaceReserved="false" />
 
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="CUSTOM_BRIGHTNESS"
             android:summary="@string/pref_custom_brightness"
@@ -88,7 +88,7 @@
         android:key="NOOK2_EINK"
         android:title="@string/pref_e_ink_optimization"
         app:iconSpaceReserved="false">
-        <CheckBoxPreference
+        <universe.constellation.orion.viewer.prefs.StoredBooleanCheckBoxPreference
             android:defaultValue="false"
             android:key="EINK_OPTIMIZATION"
             android:summary="@string/pref_e_ink_fast_refresh"

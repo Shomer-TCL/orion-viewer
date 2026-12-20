@@ -6,7 +6,9 @@ import androidx.activity.result.ActivityResultCaller
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import universe.constellation.orion.viewer.OrionBaseActivity
@@ -17,6 +19,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The export and import of settings for a screen ([SettingsTransfer]): the settings screen and the
@@ -28,6 +31,12 @@ class SettingsTransferUi(
     private val owner: LifecycleOwner,
     private val activity: () -> OrionBaseActivity?,
 ) {
+
+    private companion object {
+        // Both the file manager and Settings write the same app-wide preferences.
+        private var latestImport: Any? = null // Main-only
+        private val importJob = AtomicReference<Job?>()
+    }
 
     /* The system file picker, Android 4.4+: older devices don't get the transfer items. */
     private val exportLauncher = if (isAtLeastKitkat()) caller.registerForActivityResult(
@@ -73,30 +82,45 @@ class SettingsTransferUi(
 
     private fun importFrom(uri: Uri) {
         val app = app ?: return
-        transfer(app, R.string.settings_imported) {
-            val json = app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val request = Any()
+        latestImport = request
+        importJob.getAndSet(null)?.cancel()
+        val job = transfer(app, R.string.settings_imported, shouldReport = { latestImport === request }) {
+            val json = app.contentResolver.openInputStream(uri)?.use { SettingsTransfer.readImportJson(it) }
                 ?: throw IOException("No stream for $uri")
-            //on the main thread: the options' listener updates the open app as the values change
+            val prepared = SettingsTransfer.prepareImport(json)
+            // Listeners still update the open app on Main, only after both sections are valid.
             withContext(Dispatchers.Main) {
-                SettingsTransfer.import(json, app.options.prefs, app.keyBindingPrefs.prefs)
+                if (latestImport === request) {
+                    SettingsTransfer.applyPrepared(prepared, app.options.prefs, app.keyBindingPrefs.prefs)
+                }
             }
         }
+        importJob.set(job)
+        job.invokeOnCompletion { importJob.compareAndSet(job, null) }
     }
 
     /** Runs the file work off the main thread and tells how it went. */
-    private fun transfer(app: OrionApplication, doneMessage: Int, work: suspend () -> Unit) {
-        owner.lifecycleScope.launch {
-            val message = try {
-                withContext(Dispatchers.IO) { work() }
-                app.getString(doneMessage)
-            } catch (e: IllegalArgumentException) {
-                log("Settings transfer: ${e.message}")
-                app.getString(R.string.settings_import_failed)
-            } catch (e: Exception) {
-                log("Settings transfer failed", e)
-                app.getString(R.string.settings_transfer_failed, e.message ?: e.javaClass.simpleName)
-            }
-            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+    private fun transfer(
+        app: OrionApplication,
+        doneMessage: Int,
+        shouldReport: () -> Boolean = { true },
+        work: suspend () -> Unit,
+    ): Job = owner.lifecycleScope.launch {
+        val message = try {
+            withContext(Dispatchers.IO) { work() }
+            app.getString(doneMessage)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            if (!shouldReport()) return@launch
+            log("Settings import rejected: " + e.javaClass.simpleName)
+            app.getString(R.string.settings_import_failed)
+        } catch (e: Exception) {
+            if (!shouldReport()) return@launch
+            log("Settings transfer failed: " + e.javaClass.simpleName)
+            app.getString(R.string.settings_transfer_failed, e.message ?: e.javaClass.simpleName)
         }
+        if (shouldReport()) Toast.makeText(app, message, Toast.LENGTH_LONG).show()
     }
 }

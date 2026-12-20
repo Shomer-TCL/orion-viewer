@@ -108,7 +108,7 @@ fun shrinkMupdfStore(percent: Int, tag: String) {
             log("MUPDF_STORE [$tag]: shrink to $percent% failed, store emptied")
         }
     } catch (e: Throwable) {
-        log("MUPDF_STORE [$tag]: shrink failed: ${e.message}")
+        log("MUPDF_STORE [" + tag + "]: shrink failed: " + e.javaClass.simpleName)
     }
 }
 
@@ -118,6 +118,6 @@ fun emptyMupdfStore(tag: String) {
         com.artifex.mupdf.fitz.Context.emptyStore()
         log("MUPDF_STORE [$tag]: emptied")
     } catch (e: Throwable) {
-        log("MUPDF_STORE [$tag]: empty failed: ${e.message}")
+        log("MUPDF_STORE [" + tag + "]: empty failed: " + e.javaClass.simpleName)
     }
 }
