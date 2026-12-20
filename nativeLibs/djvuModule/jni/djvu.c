@@ -914,7 +914,7 @@ JNI_FN(DjvuDocument_getPageLinks)(JNIEnv *env, jclass type, jlong contextl, jlon
             x0 = r.x; y0 = r.y; x1 = r.x + r.w; y1 = r.y + r.h;
         }
 
-        jstring url = newDocumentString(env, clazz, href);
+        jstring url = newDocumentString(env, type, href);
         if (url == NULL || (*env)->ExceptionCheck(env)) {
             if (url != NULL) (*env)->DeleteLocalRef(env, url);
             if ((*env)->ExceptionCheck(env)) break;
