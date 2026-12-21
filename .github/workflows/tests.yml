@@ -54,7 +54,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 30
-          disk-size: 2048M  # runner disks no longer fit the 6 GB default userdata
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 2048  # data disk 2 GB: current runners lack room for the 6 GB default
           target: default
           arch: x86_64
           disable-animations: true
