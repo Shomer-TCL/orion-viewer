@@ -10,9 +10,10 @@ const val M_4096_MB = 4096L shl 20
 
 fun calcFZCacheSize(deviceMemory: Long): Long {
     return when {
-        deviceMemory <= M_256_MB -> 48L
-        deviceMemory <= M_512_MB -> 64L
-        deviceMemory <= M_1024_MB -> 96L
+        // Up to 1 GB (the TCL Flip 2) the store stays small, so the reader and the app behind it live longer.
+        deviceMemory <= M_256_MB -> 32L
+        deviceMemory <= M_512_MB -> 40L
+        deviceMemory <= M_1024_MB -> 48L
         deviceMemory <= M_1536_MB -> 128L
         deviceMemory <= M_2048_MB -> 160L
         deviceMemory <= M_4096_MB -> 256L

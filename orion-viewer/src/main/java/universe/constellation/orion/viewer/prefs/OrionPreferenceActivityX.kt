@@ -65,6 +65,23 @@ class OrionPreferenceFragmentX : DSLPreferenceFragment()
 class BehaviourPreferenceFragment : SwitchHeaderPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.user_pref_controls, rootKey)
+        if (!requireContext().packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
+            hideTouchOnly()
+        }
+    }
+
+    /** On a keypad-only phone, touch settings do nothing: hide them (values are kept) and any category left empty. */
+    private fun hideTouchOnly() {
+        val touchOnly = listOf(
+            "LONG_TAP_ACTION", "DOUBLE_TAP_ACTION", "OPEN_LINKS_BY_TAP", "TAP_ZONES",
+            "ENABLE_TOUCH_MOVE", "ENABLE_MOVE_ON_PINCH_ZOOM",
+        )
+        touchOnly.forEach { findPreference<Preference>(it)?.isVisible = false }
+        val screen = preferenceScreen
+        for (i in 0 until screen.preferenceCount) {
+            val group = screen.getPreference(i) as? PreferenceCategory ?: continue
+            if ((0 until group.preferenceCount).none { group.getPreference(it).isVisible }) group.isVisible = false
+        }
     }
 }
 

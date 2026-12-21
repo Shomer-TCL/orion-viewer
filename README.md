@@ -11,7 +11,7 @@ What changed:
 * Left soft key and MENU open a key friendly menu on every screen that has one; lists step one
   row per D-pad press with a visible highlight, OK opens on release, held OK = context action.
 * In-app key map: hold OK or hold # in the viewer ("Keys", it shows the current bindings), with "Reset keys".
-* No INTERNET permission; ARM only builds (armeabi-v7a, arm64-v8a).
+* No INTERNET permission; 32-bit ARM only builds (armeabi-v7a).
 
 Viewer keys (defaults):
 
