@@ -25,6 +25,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Put Android SDK command-line tools on PATH
+        # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
