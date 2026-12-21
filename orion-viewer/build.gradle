@@ -168,8 +168,8 @@ android {
             enable true
             universalApk false
             reset()
-            // Shomer copy: ARM only (TCL Flip 2 is 32-bit ARM), x86/x86_64 dropped to cut build time
-            include "armeabi-v7a", "arm64-v8a"
+            // Shomer copy: 32-bit ARM only (the TCL Flip 2 is 32-bit); arm64/x86/x86_64 dropped to cut build time
+            include "armeabi-v7a"
             if (isAndroid40Build) {
                 exclude "arm64-v8a"
             }

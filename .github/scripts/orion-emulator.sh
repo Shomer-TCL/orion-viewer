@@ -12,9 +12,9 @@ test ! -e orion-viewer/signing.gradle
 python3 - <<'PY'
 from pathlib import Path
 for name, old, new in (
-    ('orion-viewer/build.gradle', 'include "armeabi-v7a", "arm64-v8a"', 'include "x86_64"'),
-    ('nativeLibs/mupdfModule/build.gradle', "abiFilters 'armeabi-v7a', 'arm64-v8a'", "abiFilters 'x86_64'"),
-    ('nativeLibs/djvuModule/build.gradle', "abiFilters 'armeabi-v7a', 'arm64-v8a'", "abiFilters 'x86_64'"),
+    ('orion-viewer/build.gradle', 'include "armeabi-v7a"', 'include "x86_64"'),
+    ('nativeLibs/mupdfModule/build.gradle', "abiFilters 'armeabi-v7a'", "abiFilters 'x86_64'"),
+    ('nativeLibs/djvuModule/build.gradle', "abiFilters 'armeabi-v7a'", "abiFilters 'x86_64'"),
 ):
     path = Path(name)
     content = path.read_text()
