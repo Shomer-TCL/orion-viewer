@@ -54,6 +54,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 30
+          disk-size: 2048M  # runner disks no longer fit the 6 GB default userdata
           target: default
           arch: x86_64
           disable-animations: true
