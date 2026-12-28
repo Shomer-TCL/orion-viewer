@@ -19,9 +19,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  android:
+  build:
+    name: Shared x86_64 test APKs and host tests
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -39,33 +41,143 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore pinned Android build tools
+        id: shomer_sdk
+        continue-on-error: true
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+            /usr/local/lib/android/sdk/ndk/23.2.8568313
+          key: shomer-sdk-v2-android-36-bt35.0.0-ndk23.2.8568313-${{ runner.os }}-${{ runner.arch }}
       - name: Restore Gradle and pinned Maven dependency caches
+        continue-on-error: true
         id: shomer_dependencies
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
+            ~/.gradle/wrapper/dists/gradle-8.14.5-bin
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-*
             ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.2-tests-android-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**', '.github/workflows/tests.yml') }}
+          key: shomer-deps-v2-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.2-tests-android-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**') }}
           restore-keys: |
-            shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.2-tests-android-
+            shomer-deps-v2-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.2-tests-android-
       - name: Install SDK and prepare pinned native inputs
         shell: bash
         run: |
           test ! -e orion-viewer/signing.gradle
           sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;23.2.8568313'
-          bash ./gradlew --no-daemon -b thirdparty_build.gradle downloadAndPatchDjvu downloadAndMakeMupdf
+          bash .github/scripts/gradle-retry.sh --no-daemon -b thirdparty_build.gradle downloadAndPatchDjvu downloadAndMakeMupdf
+      - name: Build disposable x86_64 app and instrumentation once
+        run: bash .github/scripts/orion-build.sh
+      - name: Save pinned Android build tools
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_sdk.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+            /usr/local/lib/android/sdk/ndk/23.2.8568313
+          key: ${{ steps.shomer_sdk.outputs.cache-primary-key }}
+      - name: Save dependency cache from trusted successful build
+        continue-on-error: true
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/wrapper/dists/gradle-8.14.5-bin
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+            ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.shomer_dependencies.outputs.cache-primary-key }}
+      - name: Share exact build outputs and commit fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          app=(orion-viewer/build/outputs/apk/debug/*.apk)
+          tests=(orion-viewer/build/outputs/apk/androidTest/debug/*.apk)
+          (( ${#app[@]} == 1 && ${#tests[@]} == 1 ))
+          files=("${app[0]}" "${tests[0]}")
+          test -f orion-viewer/src/androidTest/assets/testData/sicp.pdf
+          while IFS= read -r -d '' fixture; do files+=("$fixture"); done < <(find orion-viewer/src/androidTest/assets -type f -print0 | sort -z)
+          out="$RUNNER_TEMP/orion-e2e-build"
+          mkdir -p "$out"
+          printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
+          sha256sum -- "${files[@]}" > "$out/inputs.sha256"
+          tar -cf "$out/inputs.tar" -- "${files[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: orion-e2e-build
+          path: ${{ runner.temp }}/orion-e2e-build
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  native:
+    name: Android 11 / ${{ matrix.group }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        group: [rotation, long-name]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Put Android SDK command-line tools on PATH
+        # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Retrieve this run's exact APKs and fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/orion-e2e-build"
+          mkdir -p "$out"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name orion-e2e-build --dir "$out"
+          test "$(cat "$out/commit.txt")" = "$GITHUB_SHA"
+          tar -xf "$out/inputs.tar"
+          sha256sum -c "$out/inputs.sha256"
+      - name: Free runner disk before restoring emulator image
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Restore Android 11 system image
+        id: shomer_image
+        continue-on-error: true
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: shomer-android11-aosp-x86_64-v2-${{ runner.os }}-${{ runner.arch }}
+      - name: Verify/install emulator packages
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator "system-images;android-30;default;x86_64"'
+      - name: Save Android 11 system image after successful install
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_image.outputs.cache-hit != 'true' && matrix.group == 'rotation'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: ${{ steps.shomer_image.outputs.cache-primary-key }}
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Free runner disk for the emulator
-        # The emulator needs about 7.4 GB for its default data partition; runners now
-        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
-      - name: Build and exercise a local document on Android 11
+      - name: Exercise exact document test group on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 30
@@ -73,14 +185,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           sdcard-path-or-size: 500M
-          script: bash .github/scripts/orion-emulator.sh
+          script: bash .github/scripts/orion-emulator.sh ${{ matrix.group }}
 
-      - name: Save dependency cache from trusted successful build
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - name: Preserve emulator output by group
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          path: |
-            ~/.gradle/caches/modules-2/files-2.1
-            ~/.gradle/caches/modules-2/metadata-*
-            ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: ${{ steps.shomer_dependencies.outputs.cache-primary-key }}
+          name: orion-emulator-${{ matrix.group }}-${{ github.run_attempt }}
+          path: orion-ci-out/
+          if-no-files-found: ignore

@@ -7,6 +7,41 @@ if [[ ${#devices[@]} -ne 1 || ! ${devices[0]:-} =~ ^emulator-[0-9]+$ ]]; then
 fi
 [[ "$(adb -s "${devices[0]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 30 ]]
 test ! -e orion-viewer/signing.gradle
+if [[ $# == 1 ]]; then
+  # Both groups run on independent clean emulators using the same verified app, test APK and PDF fixtures.
+  case "$1" in
+    rotation) class=RotationTest; expected=1 ;;
+    long-name) class=LongFileNameTest; expected=2 ;;
+    *) echo "Unknown Orion test group: $1" >&2; exit 2 ;;
+  esac
+  shopt -s nullglob
+  app=(orion-viewer/build/outputs/apk/debug/*.apk)
+  tests=(orion-viewer/build/outputs/apk/androidTest/debug/*.apk)
+  (( ${#app[@]} == 1 && ${#tests[@]} == 1 ))
+  adb_cmd=(adb -s "${devices[0]}")
+  "${adb_cmd[@]}" install -t "${app[0]}"
+  "${adb_cmd[@]}" install -t "${tests[0]}"
+  "${adb_cmd[@]}" shell mkdir -p /sdcard/Download/orion/failures
+  "${adb_cmd[@]}" push --sync orion-viewer/src/androidTest/assets/. /sdcard/Download/orion
+  mkdir -p orion-ci-out
+  trap '"${adb_cmd[@]}" pull /sdcard/Download/orion/failures/. orion-ci-out/ >/dev/null 2>&1 || true' EXIT
+  timeout 420 "${adb_cmd[@]}" shell am instrument -w -r -e class "universe.constellation.orion.viewer.test.$class" \
+    com.shomer.pdfreader.test/universe.constellation.orion.viewer.test.framework.Runner | tee orion-ci-out/instrumentation.txt
+  grep -Eq "^OK \($expected tests?\)[[:space:]]*$" orion-ci-out/instrumentation.txt
+  grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' orion-ci-out/instrumentation.txt
+  if grep -Eq '^INSTRUMENTATION_STATUS_CODE: -[1-4][[:space:]]*$' orion-ci-out/instrumentation.txt; then
+    echo "Failed, ignored or skipped instrumented test" >&2
+    exit 1
+  fi
+  [[ "$(grep -Ec '^INSTRUMENTATION_STATUS_CODE: 0[[:space:]]*$' orion-ci-out/instrumentation.txt)" == "$expected" ]]
+  case "$1" in
+    rotation) grep -Fq 'INSTRUMENTATION_STATUS: test=testRotation' orion-ci-out/instrumentation.txt ;;
+    long-name)
+      grep -Fq 'INSTRUMENTATION_STATUS: test=parametersOfBookWithLongNameAreSavedAndRestored' orion-ci-out/instrumentation.txt
+      grep -Fq 'INSTRUMENTATION_STATUS: test=tempCopyOfDocumentWithLongTitleIsCreatedAndFound' orion-ci-out/instrumentation.txt ;;
+  esac
+  exit 0
+fi
 # The distributed APK remains ARM-only. Enable x86_64 in this disposable
 # test checkout at all three ABI selection points, failing if inputs drift.
 python3 - <<'PY'
