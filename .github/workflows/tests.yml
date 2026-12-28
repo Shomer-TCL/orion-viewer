@@ -97,11 +97,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          app=(orion-viewer/build/outputs/apk/debug/*.apk)
-          tests=(orion-viewer/build/outputs/apk/androidTest/debug/*.apk)
-          (( ${#app[@]} == 1 && ${#tests[@]} == 1 ))
-          files=("${app[0]}" "${tests[0]}")
+          # AGP may nest ABI-split APKs under its output directories. Identify the
+          # actual built packages rather than assuming a fixed flat output path.
+          python3 - <<'PYCODE'
+          import os, re, shutil, subprocess, zipfile
+          from pathlib import Path
+          aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/aapt"
+          root = Path("orion-viewer/build/outputs")
+          apps, tests = [], []
+          for apk in sorted(root.rglob("*.apk")):
+              badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+              match = re.search(r"(?m)^package: name='([^']+)'", badging)
+              assert match, f"Cannot identify built APK: {apk}"
+              package = match[1]
+              with zipfile.ZipFile(apk) as archive:
+                  abis = {name.split("/")[1] for name in archive.namelist()
+                          if name.startswith("lib/") and name.endswith(".so")}
+              print(f"Built APK {apk}: package={package}, native ABIs={sorted(abis)}", flush=True)
+              if package == "com.shomer.pdfreader" and abis == {"x86_64"}:
+                  apps.append(apk)
+              elif package == "com.shomer.pdfreader.test":
+                  tests.append(apk)
+          assert len(apps) == len(tests) == 1, f"Expected one exact x86_64 app and one instrumentation APK: {apps}, {tests}"
+          out = Path(".ci-inputs")
+          out.mkdir(exist_ok=True)
+          shutil.copyfile(apps[0], out / "orion-app.apk")
+          shutil.copyfile(tests[0], out / "orion-test.apk")
+          PYCODE
+          files=(.ci-inputs/orion-app.apk .ci-inputs/orion-test.apk)
           test -f orion-viewer/src/androidTest/assets/testData/sicp.pdf
           while IFS= read -r -d '' fixture; do files+=("$fixture"); done < <(find orion-viewer/src/androidTest/assets -type f -print0 | sort -z)
           out="$RUNNER_TEMP/orion-e2e-build"
@@ -163,15 +186,6 @@ jobs:
         with:
           path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
           key: shomer-android11-aosp-x86_64-v2-${{ runner.os }}-${{ runner.arch }}
-      - name: Verify/install emulator packages
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator "system-images;android-30;default;x86_64"'
-      - name: Save Android 11 system image after successful install
-        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_image.outputs.cache-hit != 'true' && matrix.group == 'rotation'
-        continue-on-error: true
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
-          key: ${{ steps.shomer_image.outputs.cache-primary-key }}
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -187,6 +201,13 @@ jobs:
           sdcard-path-or-size: 500M
           script: bash .github/scripts/orion-emulator.sh ${{ matrix.group }}
 
+      - name: Save Android 11 system image after successful emulator check
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_image.outputs.cache-hit != 'true' && matrix.group == 'rotation'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: ${{ steps.shomer_image.outputs.cache-primary-key }}
       - name: Preserve emulator output by group
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

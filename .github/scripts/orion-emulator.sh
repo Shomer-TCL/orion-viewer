@@ -14,13 +14,12 @@ if [[ $# == 1 ]]; then
     long-name) class=LongFileNameTest; expected=2 ;;
     *) echo "Unknown Orion test group: $1" >&2; exit 2 ;;
   esac
-  shopt -s nullglob
-  app=(orion-viewer/build/outputs/apk/debug/*.apk)
-  tests=(orion-viewer/build/outputs/apk/androidTest/debug/*.apk)
-  (( ${#app[@]} == 1 && ${#tests[@]} == 1 ))
+  app=.ci-inputs/orion-app.apk
+  tests=.ci-inputs/orion-test.apk
+  [[ -s "$app" && -s "$tests" ]]
   adb_cmd=(adb -s "${devices[0]}")
-  "${adb_cmd[@]}" install -t "${app[0]}"
-  "${adb_cmd[@]}" install -t "${tests[0]}"
+  "${adb_cmd[@]}" install -t "$app"
+  "${adb_cmd[@]}" install -t "$tests"
   "${adb_cmd[@]}" shell mkdir -p /sdcard/Download/orion/failures
   "${adb_cmd[@]}" push --sync orion-viewer/src/androidTest/assets/. /sdcard/Download/orion
   mkdir -p orion-ci-out
