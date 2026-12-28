@@ -16,4 +16,6 @@ for name, old, new in (
         raise SystemExit(f'Unexpected ABI selection in {name}')
     path.write_text(content.replace(old, new))
 PY
-bash .github/scripts/gradle-retry.sh --no-daemon :orion-viewer:testDebugUnitTest :orion-viewer:assembleDebug :orion-viewer:assembleDebugAndroidTest -Porion.CIBuild=true -Pandroid.injected.build.abi=x86_64
+bash .github/scripts/gradle-retry.sh --no-daemon -I .github/scripts/orion-export.init.gradle \
+  :orion-viewer:testDebugUnitTest :orion-viewer:assembleDebug :orion-viewer:assembleDebugAndroidTest \
+  :orion-viewer:exportShomerCiApks -Porion.CIBuild=true -Pandroid.injected.build.abi=x86_64

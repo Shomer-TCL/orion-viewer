@@ -1,0 +1,65 @@
+// CI only: export the APKs from the actual Gradle package tasks, not a guessed
+// on-disk build path. This runs in the same build as the selected debug tests.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject.findProject(':orion-viewer')
+    if (project == null) {
+        throw new GradleException("Orion CI module missing")
+    }
+
+    def packages = [
+        app: project.tasks.named('packageDebug'),
+        test: project.tasks.named('packageDebugAndroidTest')
+    ]
+
+    project.tasks.register('exportShomerCiApks') {
+        dependsOn packages.values()
+        doLast {
+            File destination = new File(gradle.rootProject.projectDir, '.ci-raw-apks')
+            project.delete(destination)
+            if (!destination.mkdirs()) {
+                throw new GradleException("Cannot prepare CI APK export: " + destination)
+            }
+            println("Orion CI projectDir=" + project.projectDir +
+                    " buildDirectory=" + project.layout.buildDirectory.get().asFile)
+
+            packages.each { kind, provider ->
+                def task = provider.get()
+                Set<File> declared = new LinkedHashSet<>(task.outputs.files.files)
+                // Some AGP versions expose the APK output as a DirectoryProperty.
+                // It is an additional exact source, not a guessed repository path.
+                if (task.hasProperty('outputDirectory')) {
+                    def output = task.property('outputDirectory')
+                    if (output instanceof org.gradle.api.provider.Provider && output.isPresent()) {
+                        def value = output.get()
+                        if (value instanceof org.gradle.api.file.FileSystemLocation) {
+                            declared.add(value.asFile)
+                        } else if (value instanceof File) {
+                            declared.add(value)
+                        }
+                    }
+                }
+                println("Orion CI " + task.path + " declared outputs: " + declared)
+
+                Set<File> apks = new LinkedHashSet<>()
+                declared.each { output ->
+                    if (output.isFile() && output.name.endsWith('.apk')) {
+                        apks.add(output.canonicalFile)
+                    } else if (output.isDirectory()) {
+                        project.fileTree(output).matching { include '**/*.apk' }.files.each {
+                            apks.add(it.canonicalFile)
+                        }
+                    }
+                }
+                if (apks.empty) {
+                    throw new GradleException("Package task " + task.path +
+                            " produced no APK in its declared outputs: " + declared)
+                }
+                apks.toList().sort { it.absolutePath }.eachWithIndex { apk, index ->
+                    File target = new File(destination, kind + '-' + index + '.apk')
+                    java.nio.file.Files.copy(apk.toPath(), target.toPath())
+                    println("Orion CI exported " + apk + " -> " + target + " (" + apk.length() + " bytes)")
+                }
+            }
+        }
+    }
+}

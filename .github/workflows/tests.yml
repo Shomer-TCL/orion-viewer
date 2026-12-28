@@ -97,15 +97,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # AGP may nest ABI-split APKs under its output directories. Identify the
-          # actual built packages rather than assuming a fixed flat output path.
+          # The same Gradle invocation exported package-task-declared APKs.
+          # Independently verify exact package identities and ABI before sharing.
           python3 - <<'PYCODE'
-          import os, re, shutil, subprocess, zipfile
+          import hashlib, os, re, shutil, subprocess, zipfile
           from pathlib import Path
           aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/aapt"
-          root = Path("orion-viewer/build/outputs")
-          apps, tests = [], []
-          for apk in sorted(root.rglob("*.apk")):
+          root = Path(".ci-raw-apks")
+          apps, tests = {}, {}
+          for apk in sorted(root.glob("*.apk")):
+              digest = hashlib.sha256(apk.read_bytes()).hexdigest()
               badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
               match = re.search(r"(?m)^package: name='([^']+)'", badging)
               assert match, f"Cannot identify built APK: {apk}"
@@ -114,15 +115,15 @@ jobs:
                   abis = {name.split("/")[1] for name in archive.namelist()
                           if name.startswith("lib/") and name.endswith(".so")}
               print(f"Built APK {apk}: package={package}, native ABIs={sorted(abis)}", flush=True)
-              if package == "com.shomer.pdfreader" and abis == {"x86_64"}:
-                  apps.append(apk)
-              elif package == "com.shomer.pdfreader.test":
-                  tests.append(apk)
-          assert len(apps) == len(tests) == 1, f"Expected one exact x86_64 app and one instrumentation APK: {apps}, {tests}"
+              if apk.name.startswith("app-") and package == "com.shomer.pdfreader" and abis == {"x86_64"}:
+                  apps[digest] = apk
+              elif apk.name.startswith("test-") and package == "com.shomer.pdfreader.test":
+                  tests[digest] = apk
+          assert len(apps) == len(tests) == 1, f"Expected one unique exact x86_64 app and one instrumentation APK: {apps}, {tests}"
           out = Path(".ci-inputs")
           out.mkdir(exist_ok=True)
-          shutil.copyfile(apps[0], out / "orion-app.apk")
-          shutil.copyfile(tests[0], out / "orion-test.apk")
+          shutil.copyfile(next(iter(apps.values())), out / "orion-app.apk")
+          shutil.copyfile(next(iter(tests.values())), out / "orion-test.apk")
           PYCODE
           files=(.ci-inputs/orion-app.apk .ci-inputs/orion-test.apk)
           test -f orion-viewer/src/androidTest/assets/testData/sicp.pdf
