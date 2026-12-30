@@ -104,6 +104,7 @@ expect search searchText '*'
 "${a[@]}" shell input text SHOMERQA
 key KEYCODE_DPAD_CENTER
 expect search-query searchText SHOMERQA
+sleep 3
 key KEYCODE_BACK
 expect return-search dpad_softkey_center Next
 expect search-found-unique-page page 3
@@ -192,5 +193,6 @@ focus_text Exit
 key KEYCODE_DPAD_CENTER
 sleep 1
 "${a[@]}" shell dumpsys activity activities >orion-ci-out/exit-activities.txt
-! grep -E 'mResumedActivity:.*OrionViewerActivity' orion-ci-out/exit-activities.txt
+grep -E '(mResumedActivity|topResumedActivity)' orion-ci-out/exit-activities.txt | tee orion-ci-out/exit-resumed.txt
+! grep -F 'OrionViewerActivity' orion-ci-out/exit-resumed.txt
 echo "PASS Exit finishes the reader"
