@@ -16,7 +16,7 @@
             android:entries="@array/application_theme_desc"
             android:entryValues="@array/application_theme"
             android:key="APPLICATION_THEME"
-            android:summary="@string/pref_application_theme_desc"
+            app:useSimpleSummaryProvider="true"
             android:title="@string/pref_application_theme"
             app:iconSpaceReserved="false" />
 

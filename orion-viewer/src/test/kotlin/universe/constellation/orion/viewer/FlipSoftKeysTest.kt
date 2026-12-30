@@ -137,6 +137,29 @@ class FlipSoftKeysTest {
         assertEquals(Action.KEY_MENU, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_SOFT_LEFT))
     }
 
+    @Test fun upgradeOnlyMigratesCompleteUntouchedV1KeyMap() {
+        val app = RuntimeEnvironment.getApplication() as universe.constellation.orion.viewer.prefs.OrionApplication
+        val keys = app.keyBindingPrefs
+        fun oldMap() {
+            universe.constellation.orion.viewer.dpad.resetFlipKeys(keys)
+            keys.prefs.edit().putInt(getPrefKey(KeyEvent.KEYCODE_DPAD_CENTER, false), Action.KEY_MENU.code)
+                .remove(getPrefKey(KeyEvent.KEYCODE_SOFT_RIGHT, false)).apply()
+            app.options.saveBooleanProperty("SHOMER_FLIP_KEYS_V1", true)
+            app.options.saveBooleanProperty("SHOMER_FLIP_KEYS_V2", false)
+        }
+        oldMap()
+        universe.constellation.orion.viewer.dpad.seedFlipKeys(app.options, keys)
+        assertEquals(Action.NEXT, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(Action.OPEN_BOOK, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_SOFT_RIGHT))
+
+        oldMap()
+        keys.prefs.edit().putInt(getPrefKey(KeyEvent.KEYCODE_1, false), Action.GOTO.code).apply()
+        val custom = keys.allProperties.toMap()
+        universe.constellation.orion.viewer.dpad.seedFlipKeys(app.options, keys)
+        assertEquals(custom, keys.allProperties)
+        assertEquals(Action.KEY_MENU, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
     @Test fun appIsCalledPdfReader() {
         assertEquals("PDF Reader", RuntimeEnvironment.getApplication().getString(R.string.app_name))
     }

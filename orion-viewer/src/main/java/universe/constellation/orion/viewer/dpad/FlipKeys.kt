@@ -19,6 +19,7 @@ import universe.constellation.orion.viewer.prefs.KeyEventNamer
 
 /** Set in the global options once the Flip key map below was written into the key bindings. */
 private const val FLIP_KEYS_SEEDED = "SHOMER_FLIP_KEYS_V1"
+private const val FLIP_KEYS_V2 = "SHOMER_FLIP_KEYS_V2"
 
 private class Binding(val keyCode: Int, val isLong: Boolean, val action: Action)
 
@@ -57,14 +58,33 @@ private fun flipKeyMap(): List<Binding> {
  * in the key binder stay: the flag stops a second run.
  */
 fun seedFlipKeys(options: GlobalOptions, keys: KeyBindingPreferences) {
-    if (options.getBooleanProperty(FLIP_KEYS_SEEDED, false)) return
-    val editor = keys.prefs.edit()
-    for (binding in flipKeyMap()) {
-        val name = getPrefKey(binding.keyCode, binding.isLong)
-        if (!keys.prefs.contains(name)) editor.putInt(name, binding.action.code)
+    if (options.getBooleanProperty(FLIP_KEYS_V2, false)) return
+    if (options.getBooleanProperty(FLIP_KEYS_SEEDED, false)) {
+        // Only migrate the complete, byte-for-value V1 default map. Any missing, extra,
+        // wrong-typed, or re-bound slot indicates customization; leave every slot untouched.
+        val old = flipKeyMap()
+            .filterNot { it.keyCode == KeyEvent.KEYCODE_SOFT_RIGHT }
+            .associate { binding ->
+                val action = if (binding.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !binding.isLong)
+                    Action.KEY_MENU else binding.action
+                getPrefKey(binding.keyCode, binding.isLong) to action.code
+            }
+        if (keys.allProperties == old) {
+            keys.prefs.edit()
+                .putInt(getPrefKey(KeyEvent.KEYCODE_DPAD_CENTER, false), Action.NEXT.code)
+                .putInt(getPrefKey(KeyEvent.KEYCODE_SOFT_RIGHT, false), Action.OPEN_BOOK.code)
+                .apply()
+        }
+    } else {
+        val editor = keys.prefs.edit()
+        for (binding in flipKeyMap()) {
+            val name = getPrefKey(binding.keyCode, binding.isLong)
+            if (!keys.prefs.contains(name)) editor.putInt(name, binding.action.code)
+        }
+        editor.apply()
+        options.saveBooleanProperty(FLIP_KEYS_SEEDED, true)
     }
-    editor.apply()
-    options.saveBooleanProperty(FLIP_KEYS_SEEDED, true)
+    options.saveBooleanProperty(FLIP_KEYS_V2, true)
 }
 
 /** Drops every key binding and puts the Flip key map back. */
