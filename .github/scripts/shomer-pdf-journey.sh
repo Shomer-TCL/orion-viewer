@@ -88,6 +88,7 @@ elif kind=='files':
   rail=one('sliding_tabs'); labels={n.get('text') or n.get('content-desc') for n in nodes if rail[1]<=box(n)[1]<box(n)[3]<=rail[3]}
   assert {'Files','Recent'}<=labels,labels
  assert one('toolbar')[3]<one('sliding_tabs')[1] and one('sliding_tabs')[3]<=one('dpad_softkey_bar')[1]
+ assert not any(n.get('class','').endswith('Button') and n.get('text','').upper() in ('DOWNLOADS','DOCUMENTS') for n in nodes)
 elif kind=='file-row':
  within('shomer_file_row')
  assert height('shomer_file_row')>=44,one('shomer_file_row')
@@ -97,10 +98,19 @@ elif kind=='footer':
  assert height('dpad_softkey_bar')==32,one('dpad_softkey_bar')
 elif kind=='option':
  assert height('option_soft_left')==32 and height('option_soft_right')==32
+ a=one('option_soft_left');b=one('option_soft_right');assert b[2]-a[0]>=220 and b[3]>=280,(a,b)
  assert not any(n.get('resource-id','').endswith('/option_dialog_bottom_apply') for n in nodes)
 elif kind=='search':
  for i in ('searchPrev','searchNext','searchClose'):assert height(i)==32,(i,one(i))
  assert one('searchText')[3]<=one('searchPrev')[1]
+ field=one('searchText');assert field[2]-field[0]>=220,field
+elif kind=='settings':
+ rows=allid('shomer_pref_row');assert rows,[(n.get('text'),n.get('resource-id')) for n in nodes]
+ theme=next(n for n in rows if any(c.get('text')=='Application Theme' for c in n.iter('node')))
+ a=box(theme);assert 44<=a[3]-a[1]<=52,a
+ for row in rows:
+  texts=[n.get('text') for n in row.iter('node') if n.get('text')]
+  if texts and texts[0]=='Full screen':assert texts.count('Full screen')==1,texts
 else: raise AssertionError(kind)
 print('PASS exact released Shomer geometry',kind,p)
 PYCODE
@@ -122,6 +132,11 @@ expect opening totalPages /3
 expect footer dpad_softkey_center Next
 expect footer-files dpad_softkey_right Files
 geometry orion-ci-out/footer-files.xml footer
+header_pixels() {
+ local rgb=$1
+ "${a[@]}" exec-out screencap | python3 -c 'import sys,struct;a=sys.stdin.buffer.read();w,h,_=struct.unpack_from("<III",a);p=a[-w*h*4:];color=bytes.fromhex(sys.argv[1]);c=sum(p[i:i+3]==color for i in range(24*w*4,min(55,h)*w*4,4));print("PASS Shomer reader header pixels",sys.argv[1],c);assert c>100' "$rgb"
+}
+header_pixels cfdff0
 capture reader
 # Fit width to ensure a short page occupies one view. Then direct OK advances.
 key KEYCODE_5
@@ -192,11 +207,13 @@ key KEYCODE_8
 expect bookmark-editor add_bookmark_text '*'
 expect bookmark-soft option_soft_right '*'
 geometry orion-ci-out/bookmark-soft.xml option
+capture bookmark-editor
 "${a[@]}" shell input text QAbookmark
 key KEYCODE_SOFT_RIGHT
 expect bookmark-saved dpad_softkey_center Next
 key KEYCODE_7
 expect bookmarks bookmark_entry '*'
+capture bookmarks
 key KEYCODE_BACK
 expect reader-return dpad_softkey_center Next
 expect bookmark-page-retained page 3
@@ -204,11 +221,21 @@ key KEYCODE_SOFT_RIGHT
 expect files-footer dpad_softkey_right Back
 geometry orion-ci-out/files-footer.xml files
 capture files
+key KEYCODE_SOFT_LEFT
+expect files-menu shomer_menu_header "*"
+key KEYCODE_DPAD_DOWN
+key KEYCODE_DPAD_CENTER
+expect file-locations shomer_menu_header Locations
+key KEYCODE_SOFT_RIGHT
+expect locations-back shomer_menu_header "*"
+key KEYCODE_SOFT_RIGHT
+expect files-menu-return dpad_softkey_right Back
 reference_pixels cfdff0
 reference_pixels a9cbf1
 key KEYCODE_DPAD_RIGHT
 expect recent-file-row fileName shomer-native-qa.pdf
-geometry orion-ci-out/recent-file-row.xml file-row
+expect actual-recent-file-meta fileMeta "PDF  ·  Download"
+geometry orion-ci-out/actual-recent-file-meta.xml file-row
 capture recent
 key KEYCODE_SOFT_RIGHT
 expect progress-retained dpad_softkey_center Next
@@ -256,9 +283,19 @@ choose_theme() {
 open_appearance
 choose_theme "Shomer Dark"
 palette 0b0e13
+expect dark-settings-footer dpad_softkey_right Back
+geometry orion-ci-out/dark-settings-footer.xml settings
 capture settings-dark
+key KEYCODE_SOFT_RIGHT
+key KEYCODE_SOFT_RIGHT
+expect dark-reader-header page 3
+header_pixels 161b22
+capture reader-dark
+open_appearance
 choose_theme "Shomer Light"
 palette e2ecf7
+expect light-settings-footer dpad_softkey_right Back
+geometry orion-ci-out/light-settings-footer.xml settings
 capture settings-light
 choose_theme "Follow system"
 "${a[@]}" shell cmd uimode night yes

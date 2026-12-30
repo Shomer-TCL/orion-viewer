@@ -17,8 +17,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 52821773320 --repo "$GITHUB_REPOSITORY" --name orion-e2e-build --dir /tmp/orion-proof
-          test "$(cat /tmp/orion-proof/commit.txt)" = a6102a06371ccd5e452935b049e41c815fe117a1
+          gh run download 52825040368 --repo "$GITHUB_REPOSITORY" --name orion-e2e-build --dir /tmp/orion-proof
+          test "$(cat /tmp/orion-proof/commit.txt)" = ae0ce447ed10e5bc62ca165dd35e9085a0a398a3
           tar -xf /tmp/orion-proof/inputs.tar .ci-inputs/orion-app.apk
           grep '  .ci-inputs/orion-app.apk$' /tmp/orion-proof/inputs.sha256 | sha256sum -c -
       - name: SDK paths
