@@ -54,8 +54,8 @@ PY
  done
  echo "FAIL $file: $id $text"; cat "orion-ci-out/$file.xml"; exit 1
 }
-expect legacy-start-guide tap_table "*"
-key KEYCODE_BACK
+expect keypad-first-guide dpad_softkey_right Back
+key KEYCODE_SOFT_RIGHT
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
 expect footer-files dpad_softkey_right Files
