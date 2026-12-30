@@ -18,7 +18,8 @@ from pathlib import Path
 objects=[b'<< /Type /Catalog /Pages 2 0 R >>',
  b'<< /Type /Pages /Count 3 /Kids [3 0 R 5 0 R 7 0 R] >>']
 for n in range(1,4):
- stream=f'BT /F1 14 Tf 12 120 Td (Synthetic page {n}) Tj 0 -24 Td (SHOMERQA) Tj ET'.encode()
+ term = 'SHOMERQA' if n == 3 else 'OTHERPAGE'
+ stream=f'BT /F1 14 Tf 12 120 Td (Synthetic page {n}) Tj 0 -24 Td ({term}) Tj ET'.encode()
  objects += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 180 180] /Resources << /Font << /F1 9 0 R >> >> /Contents {4+2*(n-1)} 0 R >>'.encode(),f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'\nendstream']
 objects += [b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
 pdf=bytearray(b'%PDF-1.4\n'); offsets=[0]
@@ -86,6 +87,14 @@ panned=$(scene_hash)
 expect pan-stays-page page 2
 key KEYCODE_5
 echo "PASS direct zoom and pan"
+expect fit-stays-page page 2
+key KEYCODE_2
+expect goto-editor page_picker_message 2
+"${a[@]}" shell input text 3
+key KEYCODE_SOFT_RIGHT
+expect goto-applied page 3
+key KEYCODE_4
+expect goto-return page 2
 key KEYCODE_SOFT_LEFT
 expect menu-footer dpad_softkey_right Back
 key KEYCODE_SOFT_RIGHT
@@ -97,6 +106,7 @@ key KEYCODE_DPAD_CENTER
 expect search-query searchText SHOMERQA
 key KEYCODE_BACK
 expect return-search dpad_softkey_center Next
+expect search-found-unique-page page 3
 key KEYCODE_8
 expect bookmark-editor add_bookmark_text '*'
 expect bookmark-soft option_soft_right '*'
@@ -107,10 +117,12 @@ key KEYCODE_7
 expect bookmarks bookmark_entry '*'
 key KEYCODE_BACK
 expect reader-return dpad_softkey_center Next
+expect bookmark-page-retained page 3
 key KEYCODE_SOFT_RIGHT
 expect files-footer dpad_softkey_right Back
 key KEYCODE_SOFT_RIGHT
 expect progress-retained dpad_softkey_center Next
+expect files-page-retained page 3
 echo "Synthetic PDF native keypad journey passed"
 
 # Themes through their real settings entry, using keypad selection only.
@@ -169,4 +181,16 @@ key KEYCODE_SOFT_RIGHT
 key KEYCODE_SOFT_RIGHT
 expect theme-reader-return totalPages /3
 expect theme-reader-footer dpad_softkey_center Next
+expect theme-page-retained page 3
 echo "PASS reader survives theme changes"
+
+# Exit is a real menu action, not merely dismissing the overlay.
+key KEYCODE_SOFT_LEFT
+expect exit-menu dpad_softkey_right Back
+for i in $(seq 1 32); do "${a[@]}" shell input keyevent KEYCODE_DPAD_DOWN; done
+focus_text Exit
+key KEYCODE_DPAD_CENTER
+sleep 1
+"${a[@]}" shell dumpsys activity activities >orion-ci-out/exit-activities.txt
+! grep -E 'mResumedActivity:.*OrionViewerActivity' orion-ci-out/exit-activities.txt
+echo "PASS Exit finishes the reader"
