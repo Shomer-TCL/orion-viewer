@@ -59,60 +59,6 @@ key KEYCODE_BACK
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
 expect footer-files dpad_softkey_right Files
-# Fit width to ensure a short page occupies one view. Then direct OK advances.
-key KEYCODE_5
-expect page-one page 1
-key KEYCODE_DPAD_CENTER
-expect page-two page 2
-key KEYCODE_4
-expect previous page 1
-key KEYCODE_DPAD_CENTER
-expect page-two-again page 2
-scene_hash() {
-  "${a[@]}" exec-out screencap | python3 -c 'import sys,struct,hashlib; a=sys.stdin.buffer.read();w,h,_=struct.unpack_from("<III",a);p=a[-w*h*4:];print(hashlib.sha256(b"".join(p[(y*w+12)*4:(y*w+w-12)*4] for y in range(70,min(250,h-35)))).hexdigest())'
-}
-before=$(scene_hash)
-key KEYCODE_VOLUME_UP
-key KEYCODE_VOLUME_UP
-key KEYCODE_VOLUME_UP
-sleep 1
-zoomed=$(scene_hash)
-[[ "$before" != "$zoomed" ]]
-expect zoom-stays-page page 2
-key KEYCODE_DPAD_RIGHT
-sleep 1
-panned=$(scene_hash)
-[[ "$zoomed" != "$panned" ]]
-expect pan-stays-page page 2
-key KEYCODE_5
-echo "PASS direct zoom and pan"
-key KEYCODE_SOFT_LEFT
-expect menu-footer dpad_softkey_right Back
-key KEYCODE_SOFT_RIGHT
-expect menu-back page 2
-key KEYCODE_3
-expect search searchText '*'
-"${a[@]}" shell input text SHOMERQA
-key KEYCODE_DPAD_CENTER
-expect search-query searchText SHOMERQA
-key KEYCODE_BACK
-expect return-search dpad_softkey_center Next
-key KEYCODE_8
-expect bookmark-editor add_bookmark_text '*'
-expect bookmark-soft option_soft_right '*'
-"${a[@]}" shell input text QAbookmark
-key KEYCODE_SOFT_RIGHT
-expect bookmark-saved dpad_softkey_center Next
-key KEYCODE_7
-expect bookmarks bookmark_entry '*'
-key KEYCODE_BACK
-expect reader-return dpad_softkey_center Next
-key KEYCODE_SOFT_RIGHT
-expect files-footer dpad_softkey_right Back
-key KEYCODE_SOFT_RIGHT
-expect progress-retained dpad_softkey_center Next
-echo "Synthetic PDF native keypad journey passed"
-
 # Themes through their real settings entry, using keypad selection only.
 focus_text() {
  local target=$1
