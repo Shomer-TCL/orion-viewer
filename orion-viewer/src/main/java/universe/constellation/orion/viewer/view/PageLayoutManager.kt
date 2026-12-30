@@ -226,12 +226,24 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
         scene.postInvalidate()
     }
 
+    /** A horizontal keypad pan is within the currently displayed page. Unlike a touch/vertical
+     * scroll it must not release single-page mode and promote a partly visible neighboring page. */
+    fun panHorizontalWithKeys(page: PageView, distanceX: Float) {
+        if (!ownsPage(page) || !page.isActivePage) return
+        val visible = page.layoutData.pagePartOnScreen(sceneRect, Rect()) ?: return
+        pendingScroll = null
+        scene.unfreeze()
+        doScrollAndDoRendering(visible.exactCenterX(), visible.exactCenterY(), distanceX, 0f, pageOnly = page)
+        scene.postInvalidate()
+    }
+
     private fun doScrollAndDoRendering(
         xPos: Float,
         yPos: Float,
         rawDistanceX: Float,
         rawDistanceY: Float,
-        isTapNavigation: Boolean = false
+        isTapNavigation: Boolean = false,
+        pageOnly: PageView? = null,
     ) {
         val wholeY = scrollY.take(rawDistanceY)
         val distanceY2 = if (isTapNavigation) wholeY else clampLimits(wholeY)
@@ -245,7 +257,7 @@ class PageLayoutManager(val controller: Controller, val scene: OrionDrawScene) {
 
         activePages.forEach {
             val layoutData = it.layoutData
-            if (layoutData.containsY(yPos)) {
+            if ((pageOnly == null || it === pageOnly) && layoutData.containsY(yPos)) {
                 val leftDelta = layoutData.globalLeft - sceneRect.left
                 val righDelta = sceneRect.right - layoutData.globalRight
                 if (layoutData.wholePageRect.width() < sceneRect.width()) {

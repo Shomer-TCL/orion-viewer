@@ -295,15 +295,18 @@ fun panOrTurn(activity: OrionViewerActivity, controller: Controller, right: Bool
     val scene = activity.view
     val manager = scene.pageLayoutManager ?: return
     val middle = scene.sceneHeight / 2f
-    val layout = manager.visiblePages.firstOrNull { it.layoutData.containsY(middle) }?.layoutData
+    val current = manager.visiblePages.firstOrNull { it.pageNum == controller.currentPage }
+    val page = if (manager.isSinglePageMode) current else
+        manager.visiblePages.firstOrNull { it.layoutData.containsY(middle) } ?: current
+    val layout = page?.layoutData
     val canPan = layout != null && if (right) {
         layout.globalRight > manager.sceneRect.right + 1
     } else {
         layout.globalLeft < manager.sceneRect.left - 1
     }
-    if (canPan) {
+    if (canPan && page != null) {
         val step = scene.sceneWidth / 3f
-        manager.doScroll(scene.sceneWidth / 2f, middle, if (right) -step else step, 0f)
+        manager.panHorizontalWithKeys(page, if (right) -step else step)
     } else if (right) {
         controller.drawNext()
     } else {
