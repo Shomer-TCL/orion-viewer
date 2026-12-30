@@ -35,6 +35,7 @@ PY
 "${a[@]}" push /tmp/shomer-native-qa.pdf /sdcard/Download/shomer-native-qa.pdf
 "${a[@]}" shell am start -W -n com.shomer.pdfreader/universe.constellation.orion.viewer.OrionViewerActivity -a android.intent.action.VIEW -d file:///sdcard/Download/shomer-native-qa.pdf -t application/pdf
 key() { "${a[@]}" shell input keyevent "$1"; sleep 0.3; }
+capture() { "${a[@]}" exec-out screencap -p > "orion-ci-out/$1.png"; }
 expect() {
  local file=$1 id=$2 text=$3
  for i in $(seq 1 14); do
@@ -113,11 +114,13 @@ geometry orion-ci-out/keypad-first-guide.xml menu
 reference_pixels f1f7fd
 reference_pixels a9cbf1
 reference_pixels cfdff0
+capture guide
 key KEYCODE_SOFT_RIGHT
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
 expect footer-files dpad_softkey_right Files
 geometry orion-ci-out/footer-files.xml footer
+capture reader
 # Fit width to ensure a short page occupies one view. Then direct OK advances.
 key KEYCODE_5
 expect page-one page 1
@@ -149,6 +152,7 @@ expect fit-stays-page page 2
 key KEYCODE_2
 expect goto-editor page_picker_message 2
 geometry orion-ci-out/goto-editor.xml option
+capture goto
 key KEYCODE_MOVE_END
 key KEYCODE_DEL
 "${a[@]}" shell input text 3
@@ -160,6 +164,7 @@ expect goto-return page 2
 key KEYCODE_SOFT_LEFT
 expect menu-footer dpad_softkey_right Back
 geometry orion-ci-out/menu-footer.xml menu
+capture menu
 key KEYCODE_DPAD_DOWN
 key KEYCODE_DPAD_DOWN
 key KEYCODE_DPAD_CENTER
@@ -173,6 +178,7 @@ key KEYCODE_3
 expect search searchText '*'
 expect search-native-footer searchClose Back
 geometry orion-ci-out/search-native-footer.xml search
+capture search
 "${a[@]}" shell input text SHOMERQA
 key KEYCODE_DPAD_CENTER
 expect search-query searchText SHOMERQA
@@ -195,11 +201,13 @@ expect bookmark-page-retained page 3
 key KEYCODE_SOFT_RIGHT
 expect files-footer dpad_softkey_right Back
 geometry orion-ci-out/files-footer.xml files
+capture files
 reference_pixels cfdff0
 reference_pixels a9cbf1
 key KEYCODE_DPAD_RIGHT
 expect recent-file-row fileName shomer-native-qa.pdf
 geometry orion-ci-out/recent-file-row.xml file-row
+capture recent
 key KEYCODE_SOFT_RIGHT
 expect progress-retained dpad_softkey_center Next
 expect files-page-retained page 3
@@ -246,8 +254,10 @@ choose_theme() {
 open_appearance
 choose_theme "Shomer Dark"
 palette 0b0e13
+capture settings-dark
 choose_theme "Shomer Light"
 palette e2ecf7
+capture settings-light
 choose_theme "Follow system"
 "${a[@]}" shell cmd uimode night yes
 sleep 2
