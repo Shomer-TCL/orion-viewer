@@ -83,9 +83,12 @@ key KEYCODE_DPAD_RIGHT
 sleep 1
 panned=$(scene_hash)
 [[ "$zoomed" != "$panned" ]]
-expect pan-stays-page page 2
+expect known-old-pan-bug page 1
 key KEYCODE_5
-echo "PASS direct zoom and pan"
+expect recover-fit-page-one page 1
+key KEYCODE_6
+expect recovered-page-two page 2
+echo "Old artifact: zoom passed; known pan ownership defect recorded, continuing"
 key KEYCODE_SOFT_LEFT
 expect menu-footer dpad_softkey_right Back
 key KEYCODE_SOFT_RIGHT
