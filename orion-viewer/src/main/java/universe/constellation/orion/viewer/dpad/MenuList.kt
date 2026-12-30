@@ -110,7 +110,7 @@ internal fun AlertDialog.bindMenuShortcuts(
 }
 
 /** Anchored Shomer key menu. The footer is outside the selectable list; physical keys own navigation. */
-internal fun AlertDialog.anchorShomerMenu(activity: Activity) {
+internal fun AlertDialog.anchorShomerMenu(activity: Activity, left: String = "", center: String = activity.getString(R.string.dpad_soft_select)) {
     val w = window ?: return
     w.setGravity(android.view.Gravity.BOTTOM)
     w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -126,7 +126,8 @@ internal fun AlertDialog.anchorShomerMenu(activity: Activity) {
         parent.addView(column, index, params)
         column.addView(list, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val bar = softKeyBar(activity)
-        bar.findViewById<TextView>(R.id.dpad_softkey_center).text = activity.getString(R.string.dpad_soft_select)
+        bar.findViewById<TextView>(R.id.dpad_softkey_left).text = left
+        bar.findViewById<TextView>(R.id.dpad_softkey_center).text = center
         bar.findViewById<TextView>(R.id.dpad_softkey_right).text = activity.getString(R.string.dpad_key_back)
         column.addView(bar, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

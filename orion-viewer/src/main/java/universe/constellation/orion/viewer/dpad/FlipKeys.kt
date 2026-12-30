@@ -243,7 +243,7 @@ fun showKeysHelp(activity: OrionViewerActivity) {
     }
     rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_BACK, false), activity.getString(R.string.dpad_back_meaning))
 
-    val dialog = AlertDialog.Builder(activity)
+    val builder = AlertDialog.Builder(activity)
         .setTitle(R.string.dpad_keys_title)
         .setAdapter(KeyRowAdapter(rows), null)
         .setPositiveButton(R.string.dpad_reset_keys) { _, _ ->
@@ -257,8 +257,23 @@ fun showKeysHelp(activity: OrionViewerActivity) {
                 .show()
         }
         .setNegativeButton(R.string.dpad_close, null)
-        .create()
+    if (activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
+        builder.setNeutralButton(R.string.dpad_touch_zones) { _, _ ->
+            if (!activity.supportFragmentManager.isStateSaved) {
+                universe.constellation.orion.viewer.dialog.TapHelpDialog().show(activity.supportFragmentManager, "TAP_HELP")
+            }
+        }
+    }
+    val dialog = builder.create()
     dialog.show()
+    dialog.anchorShomerMenu(activity, left = activity.getString(R.string.dpad_reset_keys), center = "")
+    dialog.bindMenuShortcuts(activity, { it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT || it == KeyEvent.KEYCODE_MENU }) { code ->
+        if (code == KeyEvent.KEYCODE_SOFT_LEFT) {
+            { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Unit }
+        } else {
+            { dialog.dismiss() }
+        }
+    }
     dialog.listView?.installDpad()
 }
 

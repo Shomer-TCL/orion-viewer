@@ -46,13 +46,11 @@ import universe.constellation.orion.viewer.analytics.PERMISSION_RESULT
 import universe.constellation.orion.viewer.analytics.PERMISSION_SHOWN
 import universe.constellation.orion.viewer.analytics.ProcessMemory
 import universe.constellation.orion.viewer.analytics.SHOW_ERROR_PANEL_DIALOG
-import universe.constellation.orion.viewer.analytics.TAP_HELP_DIALOG
 import universe.constellation.orion.viewer.android.describeEmptyFile
 import universe.constellation.orion.viewer.android.getFileInfo
 import universe.constellation.orion.viewer.android.isRestrictedAccessPath
 import universe.constellation.orion.viewer.device.Device
 import universe.constellation.orion.viewer.dialog.SearchDialog
-import universe.constellation.orion.viewer.dialog.TapHelpDialog
 import universe.constellation.orion.viewer.dialog.create
 import universe.constellation.orion.viewer.document.Document
 import universe.constellation.orion.viewer.layout.SimpleLayoutStrategy
@@ -1626,12 +1624,9 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         (view as View).doOnLayout {
             if (controller !== owner || lastPageInfo !== lastPageInfo1 || isFinishing || hasOrionActivityDestroyed()) return@doOnLayout
             if (globalOptions.isShowTapHelp) {
-                if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
-                    TapHelpDialog().show(supportFragmentManager, "TAP_HELP")
-                    analytics.dialog(TAP_HELP_DIALOG, true)
-                } else {
-                    showKeysHelp(this)
-                }
+                // The Shomer build is keypad-first even on devices reporting a touchscreen.
+                // The original touch-zone diagram remains available from Keys when applicable.
+                showKeysHelp(this)
                 globalOptions.saveBooleanProperty(GlobalOptions.SHOW_TAP_HELP, false)
             }
             owner.restorePosition(lastPageInfo1)
