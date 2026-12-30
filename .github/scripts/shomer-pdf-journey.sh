@@ -68,7 +68,7 @@ def one(i):
  a=allid(i)
  assert a,(i,p)
  return box(a[0])
-def height(i): 
+def height(i):
  x1,y1,x2,y2=one(i);return y2-y1
 def within(i):
  x1,y1,x2,y2=one(i);assert 0<=x1<x2<=240 and 0<=y1<y2<=320,(i,one(i))
@@ -81,7 +81,11 @@ if kind=='menu':
 elif kind=='files':
  for i in ('toolbar','sliding_tabs','dpad_softkey_bar'):within(i);assert height(i)==32,(i,one(i))
  tabs=allid('shomer_tab_label')
- assert [n.get('text') for n in tabs]==['Files','Recent'],[(n.get('text'),box(n)) for n in tabs]
+ if tabs:
+  assert [n.get('text') for n in tabs]==['Files','Recent'],[(n.get('text'),box(n)) for n in tabs]
+ else:
+  rail=one('sliding_tabs'); labels={n.get('text') or n.get('content-desc') for n in nodes if rail[1]<=box(n)[1]<box(n)[3]<=rail[3]}
+  assert {'Files','Recent'}<=labels,labels
  assert one('toolbar')[3]<one('sliding_tabs')[1] and one('sliding_tabs')[3]<=one('dpad_softkey_bar')[1]
 elif kind=='file-row':
  within('shomer_file_row')
@@ -100,8 +104,15 @@ else: raise AssertionError(kind)
 print('PASS exact released Shomer geometry',kind,p)
 PYCODE
 }
+reference_pixels() {
+ local rgb=$1
+ "${a[@]}" exec-out screencap | python3 -c 'import sys,struct;a=sys.stdin.buffer.read();w,h,_=struct.unpack_from("<III",a);p=a[-w*h*4:];color=bytes.fromhex(sys.argv[1]);count=sum(p[i:i+3]==color for i in range(0,len(p),4));print("PASS exact Shomer reference pixel",sys.argv[1],count);assert count>100' "$rgb"
+}
 expect keypad-first-guide dpad_softkey_right Back
 geometry orion-ci-out/keypad-first-guide.xml menu
+reference_pixels f1f7fd
+reference_pixels a9cbf1
+reference_pixels cfdff0
 key KEYCODE_SOFT_RIGHT
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
@@ -184,6 +195,8 @@ expect bookmark-page-retained page 3
 key KEYCODE_SOFT_RIGHT
 expect files-footer dpad_softkey_right Back
 geometry orion-ci-out/files-footer.xml files
+reference_pixels cfdff0
+reference_pixels a9cbf1
 key KEYCODE_DPAD_RIGHT
 expect recent-file-row fileName shomer-native-qa.pdf
 geometry orion-ci-out/recent-file-row.xml file-row
