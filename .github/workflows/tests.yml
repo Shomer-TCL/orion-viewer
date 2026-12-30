@@ -2,6 +2,11 @@ name: Orion Viewer tests
 
 on:
   workflow_dispatch:
+    inputs:
+      build_arm:
+        description: Also export an unsigned ARMv7 candidate
+        type: boolean
+        default: false
   push:
     branches: [master]
     paths:
@@ -219,7 +224,7 @@ jobs:
 
   release-candidate:
     name: ARMv7 unsigned candidate
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.build_arm
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -297,9 +302,13 @@ jobs:
           [ "${#apks[@]}" -eq 1 ]
           out="$RUNNER_TEMP/orion-arm-candidate"
           mkdir -p "$out"
-          cp "${apks[0]}" "$out/shomer-pdfreader-0.1.1-unsigned.apk"
+          name="$(sed -n 's/^orion.version.name=//p' orion-viewer/version.properties)"
+          base="$(sed -n 's/^orion.version.code=//p' orion-viewer/version.properties)"
+          [[ "$name" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && "$base" =~ ^[0-9]+$ ]]
+          code=$((base + 1))
+          cp "${apks[0]}" "$out/shomer-pdfreader-${name}-unsigned.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$out/"*.apk | tee "$out/badging.txt"
-          grep -F "package: name='com.shomer.pdfreader' versionCode='3' versionName='0.1.1'" "$out/badging.txt"
+          grep -F "package: name='com.shomer.pdfreader' versionCode='$code' versionName='$name'" "$out/badging.txt"
           grep -F "native-code: 'armeabi-v7a'" "$out/badging.txt"
           ! grep -F "android.permission.INTERNET" "$out/badging.txt"
           printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
