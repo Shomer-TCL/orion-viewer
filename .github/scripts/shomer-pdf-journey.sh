@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mapfile -t devices < <(adb devices | awk '$2=="device" {print $1}')
+[[ ${#devices[@]} -eq 1 && "${devices[0]}" =~ ^emulator-[0-9]+$ ]]
+a=(adb -s "${devices[0]}")
+[[ "$("${a[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 30 ]]
+mkdir -p orion-ci-out
+trap '"${a[@]}" logcat -d -t 300 >orion-ci-out/logcat.txt || true' EXIT
+"${a[@]}" shell svc wifi disable
+"${a[@]}" shell svc data disable
+"${a[@]}" shell wm size 240x320
+"${a[@]}" shell wm density 160
+"${a[@]}" install -t .ci-inputs/orion-app.apk
+"${a[@]}" shell appops set com.shomer.pdfreader MANAGE_EXTERNAL_STORAGE allow
+# Original generated, unlinked, three-page text PDF. No user documents or network.
+python3 - <<'PY'
+from pathlib import Path
+objects=[b'<< /Type /Catalog /Pages 2 0 R >>',
+ b'<< /Type /Pages /Count 3 /Kids [3 0 R 5 0 R 7 0 R] >>']
+for n in range(1,4):
+ stream=f'BT /F1 14 Tf 12 120 Td (Synthetic page {n}) Tj 0 -24 Td (SHOMERQA) Tj ET'.encode()
+ objects += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 180 180] /Resources << /Font << /F1 9 0 R >> >> /Contents {4+2*(n-1)} 0 R >>'.encode(),f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'\nendstream']
+objects += [b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+pdf=bytearray(b'%PDF-1.4\n'); offsets=[0]
+for i,obj in enumerate(objects,1):
+ offsets.append(len(pdf));pdf+=f'{i} 0 obj\n'.encode()+obj+b'\nendobj\n'
+xref=len(pdf);pdf+=f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode()
+for off in offsets[1:]: pdf+=f'{off:010} 00000 n \n'.encode()
+pdf+=f'trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()
+Path('/tmp/shomer-native-qa.pdf').write_bytes(pdf)
+PY
+"${a[@]}" shell mkdir -p /sdcard/Download
+"${a[@]}" push /tmp/shomer-native-qa.pdf /sdcard/Download/shomer-native-qa.pdf
+"${a[@]}" shell am start -W -n com.shomer.pdfreader/universe.constellation.orion.viewer.OrionViewerActivity -a android.intent.action.VIEW -d file:///sdcard/Download/shomer-native-qa.pdf -t application/pdf
+key() { "${a[@]}" shell input keyevent "$1"; sleep 0.3; }
+expect() {
+ local file=$1 id=$2 text=$3
+ for i in $(seq 1 14); do
+   "${a[@]}" shell uiautomator dump /sdcard/qa-window.xml >/dev/null 2>&1 || true
+   "${a[@]}" pull /sdcard/qa-window.xml "orion-ci-out/$file.xml" >/dev/null 2>&1 || true
+   if python3 - "$id" "$text" "orion-ci-out/$file.xml" <<'PY'
+from xml.etree import ElementTree as E
+import sys
+try: nodes=list(E.parse(sys.argv[3]).iter('node'))
+except Exception: sys.exit(1)
+id,text=sys.argv[1:3]
+for n in nodes:
+ if n.get('resource-id','').endswith(':'+id) or n.get('resource-id','').endswith('/'+id):
+  if text == '*' or n.get('text')==text: sys.exit(0)
+sys.exit(1)
+PY
+   then echo "PASS $file: $id $text"; return; fi
+   sleep 1
+ done
+ echo "FAIL $file: $id $text"; cat "orion-ci-out/$file.xml"; exit 1
+}
+expect opening totalPages /3
+expect footer dpad_softkey_center Next
+expect footer-files dpad_softkey_right Files
+# Fit width to ensure a short page occupies one view. Then direct OK advances.
+key KEYCODE_5
+expect page-one page 1
+key KEYCODE_DPAD_CENTER
+expect page-two page 2
+key KEYCODE_4
+expect previous page 1
+key KEYCODE_DPAD_CENTER
+expect page-two-again page 2
+key KEYCODE_SOFT_LEFT
+expect menu-footer dpad_softkey_right Back
+key KEYCODE_SOFT_RIGHT
+expect menu-back page 2
+key KEYCODE_3
+expect search searchText '*'
+"${a[@]}" shell input text SHOMERQA
+key KEYCODE_DPAD_CENTER
+expect search-query searchText SHOMERQA
+key KEYCODE_BACK
+expect return-search dpad_softkey_center Next
+key KEYCODE_8
+expect bookmark-editor add_bookmark_text '*'
+expect bookmark-soft option_soft_right '*'
+"${a[@]}" shell input text QAbookmark
+key KEYCODE_SOFT_RIGHT
+expect bookmark-saved dpad_softkey_center Next
+key KEYCODE_7
+expect bookmarks bookmark_entry '*'
+key KEYCODE_BACK
+expect reader-return dpad_softkey_center Next
+key KEYCODE_SOFT_RIGHT
+expect files-footer dpad_softkey_right Back
+key KEYCODE_SOFT_RIGHT
+expect progress-retained dpad_softkey_center Next
+echo "Synthetic PDF native keypad journey passed"
