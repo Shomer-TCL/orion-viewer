@@ -90,7 +90,10 @@ echo "PASS direct zoom and pan"
 expect fit-stays-page page 2
 key KEYCODE_2
 expect goto-editor page_picker_message 2
+key KEYCODE_MOVE_END
+key KEYCODE_DEL
 "${a[@]}" shell input text 3
+expect goto-target page_picker_message 3
 key KEYCODE_SOFT_RIGHT
 expect goto-applied page 3
 key KEYCODE_4
