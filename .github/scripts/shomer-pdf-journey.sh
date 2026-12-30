@@ -10,6 +10,7 @@ trap '"${a[@]}" logcat -d -t 300 >orion-ci-out/logcat.txt || true' EXIT
 "${a[@]}" shell svc data disable
 "${a[@]}" shell wm size 240x320
 "${a[@]}" shell wm density 160
+"${a[@]}" shell cmd uimode night no
 "${a[@]}" install -t .ci-inputs/orion-app.apk
 "${a[@]}" shell appops set com.shomer.pdfreader MANAGE_EXTERNAL_STORAGE allow
 # Original generated, unlinked, three-page text PDF. No user documents or network.
@@ -55,11 +56,57 @@ PY
  done
  echo "FAIL $file: $id $text"; cat "orion-ci-out/$file.xml"; exit 1
 }
+geometry() {
+ python3 - "$@" <<'PYCODE'
+import re,sys
+from xml.etree import ElementTree as E
+p,kind=sys.argv[1:]
+nodes=list(E.parse(p).iter('node'))
+def allid(i):return [n for n in nodes if n.get('resource-id','').endswith('/'+i)]
+def box(n):return tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
+def one(i):
+ a=allid(i)
+ assert a,(i,p)
+ return box(a[0])
+def height(i): 
+ x1,y1,x2,y2=one(i);return y2-y1
+def within(i):
+ x1,y1,x2,y2=one(i);assert 0<=x1<x2<=240 and 0<=y1<y2<=320,(i,one(i))
+if kind=='menu':
+ for i in ('shomer_menu_header','shomer_menu_list','dpad_softkey_bar'):within(i)
+ assert height('shomer_menu_header')==32,one('shomer_menu_header')
+ assert height('dpad_softkey_bar')==32,one('dpad_softkey_bar')
+ assert one('shomer_menu_header')[3]<=one('shomer_menu_list')[1]<one('shomer_menu_list')[3]<=one('dpad_softkey_bar')[1]
+ assert not any(n.get('resource-id') in ('android:id/button1','android:id/button2','android:id/button3') for n in nodes)
+elif kind=='files':
+ for i in ('toolbar','sliding_tabs','dpad_softkey_bar'):within(i);assert height(i)==32,(i,one(i))
+ tabs=allid('shomer_tab_label')
+ assert [n.get('text') for n in tabs]==['Files','Recent'],[(n.get('text'),box(n)) for n in tabs]
+ assert one('toolbar')[3]<one('sliding_tabs')[1] and one('sliding_tabs')[3]<=one('dpad_softkey_bar')[1]
+elif kind=='file-row':
+ within('shomer_file_row')
+ assert height('shomer_file_row')>=44,one('shomer_file_row')
+ assert height('fileImage')==32,one('fileImage')
+ assert one('fileName')[3]<=one('fileMeta')[1],(one('fileName'),one('fileMeta'))
+elif kind=='footer':
+ assert height('dpad_softkey_bar')==32,one('dpad_softkey_bar')
+elif kind=='option':
+ assert height('option_soft_left')==32 and height('option_soft_right')==32
+ assert not any(n.get('resource-id','').endswith('/option_dialog_bottom_apply') for n in nodes)
+elif kind=='search':
+ for i in ('searchPrev','searchNext','searchClose'):assert height(i)==32,(i,one(i))
+ assert one('searchText')[3]<=one('searchPrev')[1]
+else: raise AssertionError(kind)
+print('PASS exact released Shomer geometry',kind,p)
+PYCODE
+}
 expect keypad-first-guide dpad_softkey_right Back
+geometry orion-ci-out/keypad-first-guide.xml menu
 key KEYCODE_SOFT_RIGHT
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
 expect footer-files dpad_softkey_right Files
+geometry orion-ci-out/footer-files.xml footer
 # Fit width to ensure a short page occupies one view. Then direct OK advances.
 key KEYCODE_5
 expect page-one page 1
@@ -90,6 +137,7 @@ echo "PASS direct zoom and pan"
 expect fit-stays-page page 2
 key KEYCODE_2
 expect goto-editor page_picker_message 2
+geometry orion-ci-out/goto-editor.xml option
 key KEYCODE_MOVE_END
 key KEYCODE_DEL
 "${a[@]}" shell input text 3
@@ -100,20 +148,31 @@ key KEYCODE_4
 expect goto-return page 2
 key KEYCODE_SOFT_LEFT
 expect menu-footer dpad_softkey_right Back
+geometry orion-ci-out/menu-footer.xml menu
+key KEYCODE_DPAD_DOWN
+key KEYCODE_DPAD_DOWN
+key KEYCODE_DPAD_CENTER
+expect navigation-group shomer_menu_header Navigation
+geometry orion-ci-out/navigation-group.xml menu
+key KEYCODE_SOFT_RIGHT
+expect group-back shomer_menu_header Menu
 key KEYCODE_SOFT_RIGHT
 expect menu-back page 2
 key KEYCODE_3
 expect search searchText '*'
+expect search-native-footer searchClose Back
+geometry orion-ci-out/search-native-footer.xml search
 "${a[@]}" shell input text SHOMERQA
 key KEYCODE_DPAD_CENTER
 expect search-query searchText SHOMERQA
 sleep 3
-key KEYCODE_BACK
+key KEYCODE_SOFT_RIGHT
 expect return-search dpad_softkey_center Next
 expect search-found-unique-page page 3
 key KEYCODE_8
 expect bookmark-editor add_bookmark_text '*'
 expect bookmark-soft option_soft_right '*'
+geometry orion-ci-out/bookmark-soft.xml option
 "${a[@]}" shell input text QAbookmark
 key KEYCODE_SOFT_RIGHT
 expect bookmark-saved dpad_softkey_center Next
@@ -124,6 +183,10 @@ expect reader-return dpad_softkey_center Next
 expect bookmark-page-retained page 3
 key KEYCODE_SOFT_RIGHT
 expect files-footer dpad_softkey_right Back
+geometry orion-ci-out/files-footer.xml files
+key KEYCODE_DPAD_RIGHT
+expect recent-file-row fileName shomer-native-qa.pdf
+geometry orion-ci-out/recent-file-row.xml file-row
 key KEYCODE_SOFT_RIGHT
 expect progress-retained dpad_softkey_center Next
 expect files-page-retained page 3
