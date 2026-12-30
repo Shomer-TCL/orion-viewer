@@ -105,12 +105,14 @@ elif kind=='search':
  assert one('searchText')[3]<=one('searchPrev')[1]
  field=one('searchText');assert field[2]-field[0]>=220,field
 elif kind=='settings':
- rows=allid('shomer_pref_row');assert rows,[(n.get('text'),n.get('resource-id')) for n in nodes]
- theme=next(n for n in rows if any(c.get('text')=='Application Theme' for c in n.iter('node')))
- a=box(theme);assert 44<=a[3]-a[1]<=52,a
- for row in rows:
-  texts=[n.get('text') for n in row.iter('node') if n.get('text')]
-  if texts and texts[0]=='Full screen':assert texts.count('Full screen')==1,texts
+ # Accessibility flattens nonfocusable Preference containers; derive actual row spacing
+ # from the combined title+summary centre and the following single-line title centre.
+ def label(t):return next(n for n in nodes if n.get('text')==t)
+ a=box(label('Application Theme')); sv=next(n for n in nodes if n.get('resource-id')=='android:id/summary' and n.get('bounds') and box(n)[1]==a[3]); b=box(sv)
+ c=box(label('Full screen')); delta=(c[1]+c[3]-a[1]-b[3])/2
+ assert 44<=delta<=52,(a,b,c,delta)
+ assert sum(n.get('text')=='Full screen' for n in nodes)==1
+ print('PASS actual Preference title-centre spacing',delta)
 else: raise AssertionError(kind)
 print('PASS exact released Shomer geometry',kind,p)
 PYCODE
@@ -284,8 +286,8 @@ open_appearance
 choose_theme "Shomer Dark"
 palette 0b0e13
 expect dark-settings-footer dpad_softkey_right Back
-geometry orion-ci-out/dark-settings-footer.xml settings
 capture settings-dark
+geometry orion-ci-out/dark-settings-footer.xml settings
 key KEYCODE_SOFT_RIGHT
 key KEYCODE_SOFT_RIGHT
 expect dark-reader-header page 3
@@ -295,8 +297,8 @@ open_appearance
 choose_theme "Shomer Light"
 palette e2ecf7
 expect light-settings-footer dpad_softkey_right Back
-geometry orion-ci-out/light-settings-footer.xml settings
 capture settings-light
+geometry orion-ci-out/light-settings-footer.xml settings
 choose_theme "Follow system"
 "${a[@]}" shell cmd uimode night yes
 sleep 2
