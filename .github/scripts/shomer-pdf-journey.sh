@@ -21,7 +21,7 @@ objects=[b'<< /Type /Catalog /Pages 2 0 R >>',
 for n in range(1,4):
  term = 'SHOMERQA' if n == 3 else 'OTHERPAGE'
  stream=f'BT /F1 14 Tf 12 120 Td (Synthetic page {n}) Tj 0 -24 Td ({term}) Tj ET'.encode()
- objects += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 180 180] /Resources << /Font << /F1 9 0 R >> >> /Contents {4+2*(n-1)} 0 R >>'.encode(),f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'\nendstream']
+ objects += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 180 150] /Resources << /Font << /F1 9 0 R >> >> /Contents {4+2*(n-1)} 0 R >>'.encode(),f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'\nendstream']
 objects += [b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
 pdf=bytearray(b'%PDF-1.4\n'); offsets=[0]
 for i,obj in enumerate(objects,1):
@@ -112,9 +112,11 @@ reference_pixels() {
 expect keypad-first-guide dpad_softkey_right Back
 geometry orion-ci-out/keypad-first-guide.xml menu
 reference_pixels f1f7fd
-reference_pixels a9cbf1
 reference_pixels cfdff0
+# Emulator may begin in touch mode with no selected child; verify after actual keypad movement.
+key KEYCODE_DPAD_DOWN
 capture guide
+reference_pixels a9cbf1
 key KEYCODE_SOFT_RIGHT
 expect opening totalPages /3
 expect footer dpad_softkey_center Next
