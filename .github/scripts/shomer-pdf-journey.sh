@@ -123,11 +123,11 @@ import sys
 try:r=E.parse('orion-ci-out/theme-focus.xml').getroot()
 except Exception:sys.exit(1)
 for n in r.iter('node'):
- if n.get('focused')=='true' and any(c.get('text')==sys.argv[1] for c in n.iter('node')):sys.exit(0)
+ if (n.get('focused')=='true' or n.get('selected')=='true') and not n.get('class','').endswith(('ListView','RecyclerView')) and any(c.get('text')==sys.argv[1] for c in n.iter('node')):sys.exit(0)
 sys.exit(1)
 PYCODE
    then return; fi
-   key KEYCODE_DPAD_DOWN
+   if [[ "$i" -lt 10 ]]; then key KEYCODE_DPAD_DOWN; else key KEYCODE_DPAD_UP; fi
  done
  echo "Cannot focus $target"; cat orion-ci-out/theme-focus.xml; exit 1
 }
@@ -162,3 +162,9 @@ palette 0b0e13
 sleep 2
 palette e2ecf7
 echo "PASS explicit Light/Dark and Follow system"
+# Return through both settings levels. The reader must reopen with its original document.
+key KEYCODE_SOFT_RIGHT
+key KEYCODE_SOFT_RIGHT
+expect theme-reader-return totalPages /3
+expect theme-reader-footer dpad_softkey_center Next
+echo "PASS reader survives theme changes"
