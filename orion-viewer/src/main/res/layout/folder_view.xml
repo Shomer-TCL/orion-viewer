@@ -34,38 +34,15 @@
     </HorizontalScrollView>
 
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
-        android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="5dp"
-            android:text="@string/file_manager_path" />
-
-
-        <TextView
-            android:id="@+id/path"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="" />
-
-        <ProgressBar
-            android:id="@+id/folder_loading_progress"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginLeft="8dp"
-            android:layout_gravity="center"
-            android:visibility="gone" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
+        <TextView android:id="@+id/path" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="start" android:textAppearance="@style/ShomerSectionText"/>
+        <ProgressBar android:id="@+id/folder_loading_progress" android:layout_width="16dp" android:layout_height="16dp" android:visibility="gone"/>
     </LinearLayout>
-
 
     <ListView
         android:id="@+id/folderList"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_gravity="center_horizontal" />
 </LinearLayout>

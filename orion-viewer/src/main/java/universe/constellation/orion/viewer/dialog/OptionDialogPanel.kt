@@ -23,23 +23,24 @@ fun AppCompatDialog.initOptionDialogPanel(
     preview: (() -> Unit)? = null,
     revert: (() -> Unit)? = null,
 ) {
-    fun button(id: Int, action: (() -> Unit)?) {
-        val button = findViewById<ImageButton>(id) ?: return
-        button.visibility = if (action != null) View.VISIBLE else View.GONE
-        if (action != null) {
-            button.setOnClickListener { action() }
-            //the long press tells what an icon does
-            TooltipCompat.setTooltipText(button, button.contentDescription)
+    findViewById<TextView>(R.id.option_soft_left)?.apply {
+        setText(if (revert != null) R.string.option_dialog_revert else R.string.dpad_close)
+        isFocusable = false
+        setOnClickListener { revert?.invoke(); dismiss() }
+    }
+    findViewById<TextView>(R.id.option_soft_center)?.apply {
+        text = if (preview != null) context.getString(R.string.option_dialog_preview) else ""
+        isFocusable = preview != null
+        if (preview != null) {
+            setBackgroundResource(R.drawable.shomer_row)
+            setOnClickListener { preview() }
         }
     }
-
-    button(R.id.option_dialog_bottom_revert, revert?.let { { it(); dismiss() } })
-    button(R.id.option_dialog_bottom_preview, preview)
-    button(R.id.option_dialog_bottom_close, if (preview == null) ({ dismiss() }) else null)
-    button(R.id.option_dialog_bottom_apply, apply)
-
-    findViewById<TextView>(R.id.option_soft_left)?.setText(if (revert != null) R.string.option_dialog_revert else R.string.dpad_close)
-    findViewById<TextView>(R.id.option_soft_right)?.setText(R.string.option_dialog_apply)
+    findViewById<TextView>(R.id.option_soft_right)?.apply {
+        setText(R.string.shomer_apply)
+        isFocusable = false
+        setOnClickListener { apply() }
+    }
     val decor = window?.decorView ?: return
     val soft = OkHold().apply { bindTo(decor) }
     setOnKeyListener { _, code, event ->

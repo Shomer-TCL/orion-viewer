@@ -19,7 +19,7 @@ open class OrionFileManagerActivity : OrionFileManagerActivityBase(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        supportActionBar?.title = null
+        supportActionBar?.title = getString(R.string.app_name)
     }
 
     override fun onNewIntent(intent: Intent) {

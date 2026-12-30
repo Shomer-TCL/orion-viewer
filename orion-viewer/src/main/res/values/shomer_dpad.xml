@@ -53,4 +53,19 @@
     <string name="dpad_touch_zones">Touch zones</string>
     <string name="dpad_soft_select">Select</string>
     <item name="dpad_softkey_right" type="id"/>
+    <string name="shomer_recent">Recent</string>
+    <string name="shomer_support">Support</string>
+    <string name="shomer_folder">Folder</string>
+    <string name="shomer_parent_folder">Parent folder</string>
+    <string name="shomer_document">Document</string>
+    <string name="shomer_menu_navigation">Navigation</string>
+    <string name="shomer_menu_bookmarks">Bookmarks</string>
+    <string name="shomer_menu_view">Page view</string>
+    <string name="shomer_menu_more">More</string>
+    <string name="shomer_apply">Apply</string>
+    <string name="shomer_previous">Previous</string>
+    <string name="shomer_settings_transfer">Import / export settings</string>
+    <item name="shomer_menu_header" type="id"/>
+    <item name="shomer_menu_list" type="id"/>
+    <item name="shomer_tab_label" type="id"/>
 </resources>

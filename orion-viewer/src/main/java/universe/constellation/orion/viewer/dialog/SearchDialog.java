@@ -67,6 +67,7 @@ public class SearchDialog extends DialogFragment {
 
     private EditText searchField;
     private OkHold centerPress;
+    private OkHold softPress;
 
     private final SearchResultRenderer lastSearchResultRenderer = new SearchResultRenderer();
 
@@ -101,14 +102,14 @@ public class SearchDialog extends DialogFragment {
         wlp.y = toolbarHeight + 5;
 
         window.setAttributes(wlp);
-        window.setBackgroundDrawable(new ColorDrawable(ALPHA));
+        window.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
 
         dialog.setContentView(R.layout.search_dialog);
         View resultView = super.onCreateView(inflater, container, savedInstanceState);
 
         searchField = dialog.findViewById(R.id.searchText);
-        searchField.getBackground().setAlpha(ALPHA);
-        int textColor = searchField.getTextColors().getDefaultColor();
+
+        int textColor = com.google.android.material.color.MaterialColors.getColor(orionViewerActivity, R.attr.shomerText, 0xff14202e);
         searchField.setTextColor(textColor);
 
         //the previous query, selected: enter continues it, typing replaces it
@@ -135,13 +136,30 @@ public class SearchDialog extends DialogFragment {
             return isSearchAction;
         });
 
-        android.widget.ImageButton searchNext = dialog.findViewById(R.id.searchNext);
-        searchNext.getBackground().setAlpha(ALPHA);
+        android.widget.TextView searchNext = dialog.findViewById(R.id.searchNext);
         searchNext.setOnClickListener(v -> doSearch(searchField, controller.getCurrentPage(), +1, controller));
 
-        android.widget.ImageButton searchPrev = dialog.findViewById(R.id.searchPrev);
-        searchPrev.getBackground().setAlpha(ALPHA);
+        android.widget.TextView searchPrev = dialog.findViewById(R.id.searchPrev);
         searchPrev.setOnClickListener(v -> doSearch(searchField, controller.getCurrentPage(), -1, controller));
+        dialog.findViewById(R.id.searchClose).setOnClickListener(v -> dismiss());
+        final View decor = window.getDecorView();
+        final OkHold soft = new OkHold();
+        softPress = soft;
+        soft.bindTo(decor);
+        dialog.setOnKeyListener((d, code, event) -> {
+            if (code != KeyEvent.KEYCODE_SOFT_LEFT && code != KeyEvent.KEYCODE_SOFT_RIGHT) {
+                soft.clear(); return false;
+            }
+            soft.onKey(event, () -> new OkHold.Target(
+                    () -> dialog.isShowing() && decor.hasWindowFocus() && requireOrionActivity().getController() == controller,
+                    () -> {
+                        if (code == KeyEvent.KEYCODE_SOFT_RIGHT) dismiss();
+                        else doSearch(searchField, controller.getCurrentPage(), -1, controller);
+                        return Unit.INSTANCE;
+                    }, null, () -> Unit.INSTANCE));
+            return true;
+        });
+
 
         //Shomer copy: keypad. OK searches (or goes to the next hit), Down/Up go to the next/previous hit;
         //Left/Right and every other key stay with the text field
@@ -280,6 +298,7 @@ public class SearchDialog extends DialogFragment {
     }
 
     private void closeSearch() {
+        if (softPress != null) { softPress.clear(); softPress = null; }
         if (centerPress != null) {
             centerPress.clear();
             centerPress = null;

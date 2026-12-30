@@ -29,7 +29,7 @@
                 android:layout_weight="1"
                 android:text="Previous bookmark will be overriden!"
                 android:textColor="#FF0000"
-                android:textSize="18sp"
+                android:textSize="15sp"
                 android:visibility="invisible" />
 
             <EditText

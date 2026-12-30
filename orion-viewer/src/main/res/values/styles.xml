@@ -11,6 +11,36 @@
     <dimen name="text_size_medium">16sp</dimen>
     <dimen name="text_size_large">18sp</dimen>
 
+    <style name="ShomerTitleText" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">@dimen/shomer_title_size</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/shomerText</item>
+    </style>
+    <style name="ShomerRowTitle" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textSize">@dimen/shomer_row_title_size</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/shomerText</item>
+    </style>
+    <style name="ShomerRowValue" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textSize">@dimen/shomer_row_value_size</item>
+        <item name="android:textColor">?attr/shomerDim</item>
+    </style>
+    <style name="ShomerSectionText" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textSize">@dimen/shomer_section_size</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/shomerAccent</item>
+    </style>
+    <style name="ShomerEditField" parent="Widget.AppCompat.EditText">
+        <item name="android:textSize">15sp</item><item name="android:minHeight">32dp</item>
+        <item name="android:background">@drawable/shomer_field</item>
+        <item name="android:paddingStart">6dp</item><item name="android:paddingEnd">6dp</item>
+    </style>
+    <style name="ShomerDialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textSize">14sp</item><item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">32dp</item><item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">8dp</item><item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">4dp</item><item name="android:paddingBottom">4dp</item>
+    </style>
     <style name="TabNoAllCaps" parent="TextAppearance.Design.Tab">
         <item name="textAllCaps">false</item>
         <item name="android:textAllCaps">false</item>
@@ -23,8 +53,8 @@
 
     <!-- The buttons of the option dialog panel: borderless, unlike the dialog's own controls. -->
     <style name="Viewer_Dialog_Panel_Icon">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
         <item name="android:scaleType">center</item>
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
         <item name="tint">?attr/menuIconTint</item>
@@ -70,8 +100,8 @@
         <item name="android:layout_margin">3dp</item>
         <item name="android:paddingLeft">3dp</item>
         <item name="android:paddingRight">3dp</item>
-        <item name="android:width">32dp</item>
-        <item name="android:height">32dp</item>
+        <item name="android:width">28dp</item>
+        <item name="android:height">28dp</item>
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="tint">?attr/newMenuTint</item>
@@ -128,6 +158,18 @@
 
     <!-- Shomer modern look (modern-1): the default theme uses the store palette -->
     <style name="Theme.Orion.Dark.NoActionBar" parent="Theme.AppCompat.NoActionBar">
+        <item name="alertDialogTheme">@style/ShomerAlert.Dark</item>
+        <item name="dialogTheme">@style/ShomerWindow.Dark</item>
+        <item name="actionBarSize">@dimen/shomer_toolbar_height</item>
+        <item name="android:actionBarSize">@dimen/shomer_toolbar_height</item>
+        <item name="editTextStyle">@style/ShomerEditField</item>
+        <item name="android:editTextStyle">@style/ShomerEditField</item>
+        <item name="buttonBarPositiveButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/ShomerDialogButton</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+
         <item name="shomerPage">@color/shomer_dark_page</item>
         <item name="shomerCard">@color/shomer_dark_card</item>
         <item name="shomerText">@color/shomer_dark_text</item>
@@ -135,6 +177,7 @@
         <item name="shomerAccent">@color/shomer_dark_accent</item>
         <item name="shomerLine">@color/shomer_dark_line</item>
         <item name="shomerFocus">@color/shomer_dark_focus</item>
+        <item name="shomerFocusText">@color/shomer_dark_focus_text</item>
         <item name="shomerBar">@color/shomer_dark_bar</item>
         <item name="android:fitsSystemWindows">true</item>
         <item name="navIconTint">?attr/shomerText</item>
@@ -160,6 +203,18 @@
     </style>
 
     <style name="Theme.Orion.Light.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="alertDialogTheme">@style/ShomerAlert.Light</item>
+        <item name="dialogTheme">@style/ShomerWindow.Light</item>
+        <item name="actionBarSize">@dimen/shomer_toolbar_height</item>
+        <item name="android:actionBarSize">@dimen/shomer_toolbar_height</item>
+        <item name="editTextStyle">@style/ShomerEditField</item>
+        <item name="android:editTextStyle">@style/ShomerEditField</item>
+        <item name="buttonBarPositiveButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/ShomerDialogButton</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+
         <item name="shomerPage">@color/shomer_light_page</item>
         <item name="shomerCard">@color/shomer_light_card</item>
         <item name="shomerText">@color/shomer_light_text</item>
@@ -167,6 +222,7 @@
         <item name="shomerAccent">@color/shomer_light_accent</item>
         <item name="shomerLine">@color/shomer_light_line</item>
         <item name="shomerFocus">@color/shomer_light_focus</item>
+        <item name="shomerFocusText">@color/shomer_light_focus_text</item>
         <item name="shomerBar">@color/shomer_light_bar</item>
         <item name="android:fitsSystemWindows">true</item>
         <item name="navIconTint">?attr/shomerText</item>
@@ -191,6 +247,60 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <style name="ShomerWindow.Light" parent="ThemeOverlay.AppCompat.Dialog">
+        <item name="android:windowBackground">@drawable/shomer_menu</item>
+        <item name="android:windowMinWidthMinor">96%</item>
+        <item name="android:windowMinWidthMajor">80%</item>
+        <item name="android:colorBackgroundFloating">@color/shomer_light_card</item>
+        <item name="android:textColorPrimary">@color/shomer_light_text</item>
+        <item name="android:textColorSecondary">@color/shomer_light_dim</item>
+        <item name="android:textAppearanceLarge">@style/ShomerTitleText</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+        <item name="colorAccent">@color/shomer_light_accent</item>
+    </style>
+    <style name="ShomerWindow.Dark" parent="ThemeOverlay.AppCompat.Dialog">
+        <item name="android:windowBackground">@drawable/shomer_menu</item>
+        <item name="android:windowMinWidthMinor">96%</item>
+        <item name="android:windowMinWidthMajor">80%</item>
+        <item name="android:colorBackgroundFloating">@color/shomer_dark_card</item>
+        <item name="android:textColorPrimary">@color/shomer_dark_text</item>
+        <item name="android:textColorSecondary">@color/shomer_dark_dim</item>
+        <item name="android:textAppearanceLarge">@style/ShomerTitleText</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+        <item name="colorAccent">@color/shomer_dark_accent</item>
+    </style>
+    <style name="ShomerAlert.Light" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/shomer_menu</item>
+        <item name="android:windowMinWidthMinor">96%</item>
+        <item name="android:windowMinWidthMajor">80%</item>
+        <item name="android:colorBackgroundFloating">@color/shomer_light_card</item>
+        <item name="android:textColorPrimary">@color/shomer_light_text</item>
+        <item name="android:textColorSecondary">@color/shomer_light_dim</item>
+        <item name="android:textAppearanceLarge">@style/ShomerTitleText</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+        <item name="colorAccent">@color/shomer_light_accent</item>
+        <item name="buttonBarPositiveButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/ShomerDialogButton</item>
+    </style>
+    <style name="ShomerAlert.Dark" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/shomer_menu</item>
+        <item name="android:windowMinWidthMinor">96%</item>
+        <item name="android:windowMinWidthMajor">80%</item>
+        <item name="android:colorBackgroundFloating">@color/shomer_dark_card</item>
+        <item name="android:textColorPrimary">@color/shomer_dark_text</item>
+        <item name="android:textColorSecondary">@color/shomer_dark_dim</item>
+        <item name="android:textAppearanceLarge">@style/ShomerTitleText</item>
+        <item name="android:textAppearanceMedium">@style/ShomerRowTitle</item>
+        <item name="android:textAppearanceSmall">@style/ShomerRowValue</item>
+        <item name="colorAccent">@color/shomer_dark_accent</item>
+        <item name="buttonBarPositiveButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/ShomerDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/ShomerDialogButton</item>
+    </style>
     <style name="Theme.Orion.Android.Dark.NoActionBar" parent="Theme.Orion.Dark.NoActionBar">
         <item name="android:fitsSystemWindows">true</item>
         <item name="navIconTint">?attr/colorControlNormal</item>

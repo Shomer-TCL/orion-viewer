@@ -160,6 +160,38 @@ class FlipSoftKeysTest {
         assertEquals(Action.KEY_MENU, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_DPAD_CENTER))
     }
 
+    @Test fun releasedShomerGeometryMatchesPhoneAndContacts() {
+        val a = open(OrionFileManagerActivity::class.java)
+        idle()
+        val density = a.resources.displayMetrics.density
+        fun dp(id: Int) = (a.resources.getDimension(id) / density).toInt()
+        assertEquals(32, dp(R.dimen.shomer_toolbar_height))
+        assertEquals(32, dp(R.dimen.shomer_footer_height))
+        assertEquals(32, dp(R.dimen.shomer_tab_height))
+        assertEquals(44, dp(R.dimen.shomer_row_height))
+        assertEquals(4, dp(R.dimen.shomer_row_edge))
+        assertEquals(2, dp(R.dimen.shomer_row_gap))
+        assertEquals(6, dp(R.dimen.shomer_card_radius))
+        assertEquals(8, dp(R.dimen.shomer_menu_radius))
+        val row = a.layoutInflater.inflate(R.layout.file_entry, android.widget.ListView(a), false)
+        assertEquals(44, row.minimumHeight)
+        assertEquals(32, row.findViewById<View>(R.id.fileImage).layoutParams.width)
+        assertEquals(15f, row.findViewById<TextView>(R.id.fileName).textSize, .1f)
+        assertEquals(13f, row.findViewById<TextView>(R.id.fileMeta).textSize, .1f)
+        val toolbar = a.findViewById<View>(R.id.toolbar)
+        assertEquals(32, toolbar.layoutParams.height)
+        val tabs = a.findViewById<com.google.android.material.tabs.TabLayout>(R.id.sliding_tabs)
+        assertEquals(2, tabs.tabCount)
+        assertEquals(32, tabs.layoutParams.height)
+        assertEquals("Files", (tabs.getTabAt(0)?.customView as TextView).text.toString())
+        assertEquals("Recent", (tabs.getTabAt(1)?.customView as TextView).text.toString())
+        val footer = a.findViewById<View>(R.id.dpad_softkey_bar)
+        assertEquals(32, footer.minimumHeight)
+        assertEquals(14f, a.findViewById<TextView>(R.id.dpad_softkey_right).textSize, .1f)
+        val card = androidx.core.content.ContextCompat.getDrawable(a, R.drawable.shomer_card) as android.graphics.drawable.GradientDrawable
+        assertEquals(6f, card.cornerRadius, .1f)
+    }
+
     @Test fun appIsCalledPdfReader() {
         assertEquals("PDF Reader", RuntimeEnvironment.getApplication().getString(R.string.app_name))
     }

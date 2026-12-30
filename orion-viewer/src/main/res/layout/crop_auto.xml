@@ -11,7 +11,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/crop_warning"
-        android:textSize="20sp" />
+        android:textSize="15sp" />
 
     <RadioGroup
         android:id="@+id/crop_mode"
@@ -26,28 +26,28 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/crop_manual"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <RadioButton
             android:id="@+id/auto"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/crop_auto"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <RadioButton
             android:id="@+id/manual_auto"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/crop_manual_auto"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <RadioButton
             android:id="@+id/auto_manual"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/crop_auto_manual"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
     </RadioGroup>
 
 </LinearLayout>

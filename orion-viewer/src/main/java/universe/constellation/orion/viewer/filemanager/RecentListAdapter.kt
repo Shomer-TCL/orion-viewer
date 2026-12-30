@@ -54,6 +54,9 @@ class RecentListAdapter(
 
             val fileName = newConvertView.findViewById<TextView>(R.id.fileName)!!
             fileName.text = name
+            val format = name.fileExtensionLC.uppercase(java.util.Locale.ROOT).ifEmpty { context.getString(R.string.shomer_document) }
+            val parentName = entry.path.substringBeforeLast('/', "").substringAfterLast('/')
+            newConvertView.findViewById<TextView>(R.id.fileMeta).text = if (parentName.isBlank()) format else "$format  ·  $parentName"
         }
 
         return newConvertView

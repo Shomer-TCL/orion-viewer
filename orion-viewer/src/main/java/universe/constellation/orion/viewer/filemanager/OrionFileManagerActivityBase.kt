@@ -5,6 +5,7 @@ import universe.constellation.orion.viewer.dpad.showMenuList
 import universe.constellation.orion.viewer.dpad.tabbedScreenKey
 import universe.constellation.orion.viewer.prefs.SettingsTransferUi
 import android.annotation.SuppressLint
+import universe.constellation.orion.viewer.dpad.applyShomerTabs
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -312,7 +313,6 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
 
     private fun initFileManager() {
         val viewPager = findViewById<ViewPager>(R.id.viewpager)
-        val addSupportTab = this@OrionFileManagerActivityBase is OrionFileManagerActivity
         viewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) {
                 if (position != 0) {
@@ -327,50 +327,16 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
                 addFragment(RecentListFragment())
             }
 
-            if (addSupportTab) {
-                addFragment(OrionHelpActivity.ContributionFragment())
-            }
         }
 
         val tabLayout = findViewById<TabLayout>(R.id.sliding_tabs)
         tabLayout.setupWithViewPager(viewPager)
 
-        tabLayout.getTabAt(0)?.apply {
-            icon = getVectorDrawable(R.drawable.new_folder)
-            setText(R.string.file_manager_fodlers)
+        val labels = buildList<CharSequence> {
+            add(getString(R.string.dpad_soft_files))
+            if (showRecentsAndSavePath) add(getString(R.string.shomer_recent))
         }
-
-        if (showRecentsAndSavePath) {
-            tabLayout.getTabAt(1)?.apply {
-                icon = getVectorDrawable(R.drawable.new_history)
-                setText(R.string.file_manager_history)
-            }
-        }
-
-        if (addSupportTab) {
-            tabLayout.getTabAt(2)?.let { tab ->
-                tab.setText(R.string.file_manager_contribution)
-                globalOptions.OPENED_SURVEY.observe(this) {
-                    tab.icon = getVectorDrawable(OrionHelpActivity.contributionTabIcon(this, it))
-                }
-            }
-        }
-
-        //Shomer copy: on a narrow screen (Flip 2, 240px) the three labelled tabs don't fit:
-        //show icons only, keep the label as the content description
-        if (resources.configuration.screenWidthDp < 360) {
-            for (i in 0 until tabLayout.tabCount) {
-                tabLayout.getTabAt(i)?.apply {
-                    contentDescription = text
-                    icon = null
-                    text = when (i) {
-                        0 -> getString(R.string.dpad_soft_files)
-                        1 -> getString(R.string.file_manager_history)
-                        else -> getString(R.string.file_manager_contribution)
-                    }
-                }
-            }
-        }
+        tabLayout.applyShomerTabs(labels)
     }
 
     //Shomer copy: keypad. Left/Right switch tabs, Up/Down step through the contribution page,

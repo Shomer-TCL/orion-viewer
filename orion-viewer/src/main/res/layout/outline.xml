@@ -12,8 +12,8 @@
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/expandAll"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             app:srcCompat="@drawable/outline_expand_all"
             android:contentDescription="@string/outline_expand_all"
@@ -35,13 +35,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:padding="24dp"
+        android:padding="8dp"
         android:visibility="gone"
-        android:textAppearance="?android:attr/textAppearanceMedium" />
+        android:textAppearance="@style/ShomerRowTitle" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/mainTreeView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:scrollbars="vertical" />
 </LinearLayout>

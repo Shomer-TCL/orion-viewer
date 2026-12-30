@@ -20,6 +20,7 @@
 package universe.constellation.orion.viewer
 
 import android.annotation.SuppressLint
+import universe.constellation.orion.viewer.dpad.applyShomerToolbar
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -101,6 +102,7 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
             setContentView(layoutId)
             if (addToolbar) {
                 toolbar = findViewById<View>(R.id.toolbar) as Toolbar
+                toolbar.applyShomerToolbar()
                 setSupportActionBar(toolbar)
                 if (displayHomeAsUpEnabled) {
                     supportActionBar?.setDisplayHomeAsUpEnabled(true)

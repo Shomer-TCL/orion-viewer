@@ -28,7 +28,7 @@
             android:inputType="number"
             android:maxLength="5"
             android:selectAllOnFocus="true"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/page_picker_plus"
@@ -41,7 +41,7 @@
         android:id="@+id/page_picker_seeker"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="5dp"
+        android:layout_margin="4dp"
         android:minWidth="100dp" />
 
     <include layout="@layout/option_dialog_bottom_panel" />

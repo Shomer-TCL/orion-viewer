@@ -10,15 +10,17 @@
     <LinearLayout
         android:id="@+id/file_manager_goto_panel"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="right"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/shomer_recent" android:textAppearance="@style/ShomerSectionText" android:paddingStart="4dp"/>
         <ImageView
             android:id="@+id/enableTrash"
             style="@style/ViewerIconWithTint"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             app:srcCompat="@drawable/trash">
 
         </ImageView>
@@ -28,6 +30,7 @@
     <ListView
         android:id="@+id/list"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_gravity="center_horizontal" />
 </LinearLayout>

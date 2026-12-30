@@ -1,0 +1,16 @@
+<resources>
+    <dimen name="shomer_toolbar_height">32dp</dimen>
+    <dimen name="shomer_footer_height">32dp</dimen>
+    <dimen name="shomer_tab_height">32dp</dimen>
+    <dimen name="shomer_row_height">44dp</dimen>
+    <dimen name="shomer_row_edge">4dp</dimen>
+    <dimen name="shomer_row_gap">2dp</dimen>
+    <dimen name="shomer_row_padding">6dp</dimen>
+    <dimen name="shomer_card_radius">6dp</dimen>
+    <dimen name="shomer_menu_radius">8dp</dimen>
+    <dimen name="shomer_title_size">15sp</dimen>
+    <dimen name="shomer_row_title_size">15sp</dimen>
+    <dimen name="shomer_row_value_size">13sp</dimen>
+    <dimen name="shomer_section_size">12sp</dimen>
+    <dimen name="shomer_softkey_size">14sp</dimen>
+</resources>

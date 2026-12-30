@@ -22,6 +22,7 @@ package universe.constellation.orion.viewer
 import android.view.KeyEvent
 import universe.constellation.orion.viewer.dpad.tabbedScreenKey
 import android.annotation.SuppressLint
+import universe.constellation.orion.viewer.dpad.applyShomerTabs
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -91,18 +92,7 @@ class OrionHelpActivity : OrionBaseActivity() {
         val tabLayout = findViewById<View>(R.id.sliding_tabs) as TabLayout
         tabLayout.setupWithViewPager(viewPager)
 
-        val help = tabLayout.getTabAt(0)
-        help?.setIcon(R.drawable.new_help)
-        help?.setContentDescription(R.string.menu_help_text)
-
-        val about = tabLayout.getTabAt(1)
-        about?.setIcon(R.drawable.new_info)
-        about?.setContentDescription(R.string.menu_about_text)
-
-        tabLayout.getTabAt(2)?.let { tab ->
-            tab.setContentDescription(R.string.menu_about_text)
-            globalOptions.OPENED_SURVEY.observe(this) { tab.setIcon(contributionTabIcon(this, it)) }
-        }
+        tabLayout.applyShomerTabs(listOf(getString(R.string.menu_help_text), getString(R.string.menu_about_text), getString(R.string.shomer_support)))
     }
 
     //Shomer copy: Left/Right switch tabs, Up/Down step through the page

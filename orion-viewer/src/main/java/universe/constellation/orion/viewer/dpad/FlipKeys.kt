@@ -171,21 +171,7 @@ private class KeyRowAdapter(private val rows: List<KeyRow>) : BaseAdapter() {
     }
 }
 
-/** What the key menu offers, in this order; the key next to each comes from the live bindings. */
-private val MENU_ACTIONS
-    get() = listOf(
-        Action.GOTO, Action.FIRST_PAGE, Action.LAST_PAGE, Action.SHOW_OUTLINE, Action.SEARCH,
-        Action.OPEN_BOOKMARKS, Action.ADD_BOOKMARK, Action.NAVIGATE_BACK, Action.NAVIGATE_FORWARD,
-        Action.ZOOM_IN, Action.ZOOM_OUT, Action.FIT_WIDTH, Action.FIT_HEIGHT, Action.FIT_PAGE,
-        Action.ZOOM, Action.ROTATE_90, Action.CROP, Action.BOOK_OPTIONS, Action.NIGHT_MODE,
-        Action.SWITCH_COLOR_MODE, Action.FULL_SCREEN, Action.SHARE_FILE, Action.OPEN_BOOK,
-        Action.OPTIONS, Action.KEYS_HELP
-    )
-
-/**
- * The viewer's key friendly main menu: one row per function with its key. Up/Down step,
- * OK runs a row, the digit, * or # of a row runs it straight away, Back or left soft key close.
- */
+/** Short visible menu, with the same complete actions in small predictable groups. */
 fun showKeyMenu(activity: OrionViewerActivity) {
     val keys = activity.orionApplication.keyBindingPrefs
     val bindings = currentBindings(keys)
@@ -194,36 +180,61 @@ fun showKeyMenu(activity: OrionViewerActivity) {
     fun keyOf(action: Action): String =
         (bindings.firstOrNull { it.action == action && !it.isLong } ?: bindings.firstOrNull { it.action == action })
             ?.let { keyLabel(activity, it.keyCode, it.isLong) } ?: ""
+    fun row(action: Action) = KeyRow(keyOf(action), activity.getString(action.nameRes)) {
+        if (activity.controller === controller) activity.doAction(action)
+    }
 
-    val rows = MENU_ACTIONS.filter { hasBook || !it.needsBook }.map { action ->
-        KeyRow(keyOf(action), activity.getString(action.nameRes)) { activity.doAction(action) }
-    } + listOf(
-        KeyRow("", activity.getString(R.string.menu_help_text)) { activity.openHelpActivity(R.id.help_menu_item) },
-        KeyRow("", activity.getString(R.string.menu_about_text)) { activity.openHelpActivity(R.id.about_menu_item) },
-        KeyRow("", activity.getString(R.string.menu_exit_text)) { activity.doAction(Action.CLOSE_ACTION) }
-    )
-
-    val dialog = AlertDialog.Builder(activity)
-        .setTitle(R.string.dpad_menu_title)
-        .setAdapter(KeyRowAdapter(rows)) { _, which -> rows[which].run?.invoke() }
-        .create()
-    dialog.show()
-    dialog.anchorShomerMenu(activity)
-    dialog.bindMenuShortcuts(activity, { isShortcutKey(it) || it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT }) { keyCode ->
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
-            { dialog.dismiss() }
-        } else {
-            val action = boundAction(keys, keyCode)
-            val run: () -> Unit = {
-                if (activity.controller === controller && boundAction(keys, keyCode) == action) {
-                    dialog.dismiss()
-                    if (action != Action.NONE) activity.doAction(action)
+    lateinit var openMain: () -> Unit
+    fun display(title: CharSequence, rows: List<KeyRow>, parent: (() -> Unit)? = null) {
+        if (rows.isEmpty() || activity.isFinishing) return
+        val shown = showShomerMenu(activity, title, KeyRowAdapter(rows)) { dialog, position ->
+            rows.getOrNull(position)?.run?.let { action -> dialog.dismiss(); action() }
+        }
+        val dialog = shown.dialog
+        if (parent != null) dialog.setOnCancelListener { parent() }
+        dialog.bindMenuShortcuts(activity, { isShortcutKey(it) || it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT }) { keyCode ->
+            if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
+                { dialog.dismiss(); if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) parent?.invoke(); Unit }
+            } else {
+                val action = boundAction(keys, keyCode)
+                val run: () -> Unit = {
+                    if (activity.controller === controller && boundAction(keys, keyCode) == action) {
+                        dialog.dismiss()
+                        if (action != Action.NONE) activity.doAction(action)
+                    }
                 }
+                run
             }
-            run
         }
     }
-    dialog.listView?.installDpad()
+    fun group(title: Int, actions: List<Action>): KeyRow {
+        val label = activity.getString(title)
+        return KeyRow("›", label) {
+            display(label, actions.filter { hasBook || !it.needsBook }.map(::row), { openMain() })
+        }
+    }
+    val main = buildList {
+        if (hasBook) {
+            add(row(Action.GOTO)); add(row(Action.SEARCH))
+            add(group(R.string.shomer_menu_navigation, listOf(Action.FIRST_PAGE, Action.LAST_PAGE, Action.SHOW_OUTLINE, Action.NAVIGATE_BACK, Action.NAVIGATE_FORWARD)))
+            add(group(R.string.shomer_menu_bookmarks, listOf(Action.OPEN_BOOKMARKS, Action.ADD_BOOKMARK)))
+            add(group(R.string.shomer_menu_view, listOf(Action.ZOOM_IN, Action.ZOOM_OUT, Action.FIT_WIDTH, Action.FIT_HEIGHT, Action.FIT_PAGE, Action.ZOOM, Action.ROTATE_90, Action.ROTATION, Action.PAGE_LAYOUT, Action.CROP, Action.NIGHT_MODE, Action.SWITCH_COLOR_MODE, Action.FULL_SCREEN)))
+        }
+        add(row(Action.OPEN_BOOK))
+        add(row(Action.OPTIONS))
+        add(KeyRow("›", activity.getString(R.string.shomer_menu_more)) {
+            val more = buildList {
+                if (hasBook) addAll(listOf(Action.BOOK_OPTIONS, Action.SHARE_FILE, Action.SELECT_TEXT, Action.DICTIONARY).map(::row))
+                add(row(Action.KEYS_HELP))
+                add(KeyRow("", activity.getString(R.string.menu_help_text)) { activity.openHelpActivity(R.id.help_menu_item) })
+                add(KeyRow("", activity.getString(R.string.menu_about_text)) { activity.openHelpActivity(R.id.about_menu_item) })
+            }
+            display(activity.getString(R.string.shomer_menu_more), more, { openMain() })
+        })
+        add(KeyRow("", activity.getString(R.string.menu_exit_text)) { activity.doAction(Action.CLOSE_ACTION) })
+    }
+    openMain = { display(activity.getString(R.string.dpad_menu_title), main) }
+    openMain()
 }
 
 /**
@@ -264,24 +275,17 @@ fun showKeysHelp(activity: OrionViewerActivity) {
         }
     }
     rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_SOFT_RIGHT, false), activity.getString(R.string.dpad_close)) {}
-    val dialog = AlertDialog.Builder(activity)
-        .setTitle(R.string.dpad_keys_title)
-        .setAdapter(KeyRowAdapter(rows), null)
-        .create()
-    dialog.show()
-    dialog.anchorShomerMenu(activity, left = activity.getString(R.string.dpad_reset_keys), center = "")
+    val shown = showShomerMenu(activity, activity.getString(R.string.dpad_keys_title), KeyRowAdapter(rows),
+        left = activity.getString(R.string.dpad_reset_keys), center = "") { dialog, position ->
+        rows.getOrNull(position)?.run?.let { action -> dialog.dismiss(); action() }
+    }
+    val dialog = shown.dialog
     dialog.bindMenuShortcuts(activity, { it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT || it == KeyEvent.KEYCODE_MENU }) { code ->
         if (code == KeyEvent.KEYCODE_SOFT_LEFT) {
             { dialog.dismiss(); reset() }
         } else {
             { dialog.dismiss() }
         }
-    }
-    dialog.listView?.apply {
-        setOnItemClickListener { _, _, position, _ ->
-            rows.getOrNull(position)?.run?.let { action -> dialog.dismiss(); action() }
-        }
-        installDpad()
     }
 }
 

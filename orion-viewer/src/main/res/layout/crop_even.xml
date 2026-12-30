@@ -18,7 +18,7 @@
         android:layout_marginBottom="10dp"
         android:gravity="left|center_vertical"
         android:text="@string/enable_even_crop"
-        android:textSize="20sp" />
+        android:textSize="15sp" />
 
     <TableRow android:gravity="center">
 
@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:gravity="left|center_vertical"
             android:text="@string/crop_left"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -39,7 +39,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"
@@ -53,7 +53,7 @@
             style="@style/Viewer_Dialog_Icon"
             android:gravity="left|center_vertical"
             android:text="@string/crop_right"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -65,7 +65,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"

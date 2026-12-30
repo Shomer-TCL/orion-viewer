@@ -5,10 +5,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
-    android:paddingEnd="5dp"
-    android:paddingLeft="5dp"
-    android:paddingRight="5dp"
-    android:paddingStart="5dp">
+    android:paddingEnd="4dp"
+    android:paddingLeft="4dp"
+    android:paddingRight="4dp"
+    android:paddingStart="4dp">
 
     <TextView
         android:id="@+id/title"
@@ -21,8 +21,8 @@
     <TextView
         android:id="@+id/offset"
         style="@style/StatusBar"
-        android:layout_marginLeft="5dp"
-        android:layout_marginRight="3dp"
+        android:layout_marginLeft="3dp"
+        android:layout_marginRight="2dp"
         android:typeface="monospace"
         android:fontFamily="monospace" />
 
@@ -31,8 +31,8 @@
         android:layout_width="wrap_content"
         android:layout_height="14dp"
         android:layout_gravity="center_vertical"
-        android:layout_marginLeft="5dp"
-        android:layout_marginRight="3dp"
+        android:layout_marginLeft="3dp"
+        android:layout_marginRight="2dp"
         android:paddingTop="1dp"
         android:paddingBottom="1dp"
         android:visibility="gone" />
@@ -40,20 +40,20 @@
     <TextView
         android:id="@+id/page"
         style="@style/StatusBar"
-        android:layout_marginLeft="5dp"
+        android:layout_marginLeft="3dp"
         />
 
     <TextView
         android:id="@+id/totalPages"
         style="@style/StatusBar"
-        android:layout_marginRight="3dp"
+        android:layout_marginRight="2dp"
         />
 
     <TextView
         android:id="@+id/clock"
         style="@style/StatusBar"
-        android:layout_marginLeft="5dp"
-        android:layout_marginRight="3dp"
+        android:layout_marginLeft="3dp"
+        android:layout_marginRight="2dp"
         android:format24Hour="H:mm"
         android:format12Hour="H:mm"
         android:typeface="monospace"
@@ -64,7 +64,7 @@
         style="@style/StatusBar"
         android:layout_height="12dp"
         android:layout_width="12dp"
-        android:layout_marginLeft="5dp"
+        android:layout_marginLeft="3dp"
         android:layout_gravity="center"
         app:srcCompat="@drawable/battery_unknown"
         app:tint="#ff404040"

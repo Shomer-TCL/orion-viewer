@@ -1,0 +1,1 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="?attr/shomerFocus"/><corners android:radius="@dimen/shomer_card_radius"/><stroke android:width="2dp" android:color="?attr/shomerAccent"/></shape>

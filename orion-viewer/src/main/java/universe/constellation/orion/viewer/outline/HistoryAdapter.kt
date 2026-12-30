@@ -82,7 +82,8 @@ class HistoryAdapter(
         holder.place.text = pageText
 
         val isCurrent = entry.kind == Kind.CURRENT
-        holder.itemView.setBackgroundColor(if (isCurrent) context.listHighlightColor else 0)
-        holder.title.setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+        holder.place.setTextColor(com.google.android.material.color.MaterialColors.getColor(context, if (isCurrent) R.attr.shomerAccent else R.attr.shomerDim, 0xff14202e.toInt()))
+        holder.itemView.background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.shomer_row)
+        holder.title.setTypeface(Typeface.create("sans-serif-medium", if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
     }
 }

@@ -174,8 +174,8 @@ class OutlineAdapter(
 
         val density = holder.itemView.resources.displayMetrics.density
         holder.itemView.setPadding(
-            (INDENT_PER_LEVEL_DP * item.level * density).toInt(), 0,
-            holder.itemView.paddingRight, 0
+            ((6 + INDENT_PER_LEVEL_DP * item.level) * density).toInt(), (3 * density).toInt(),
+            holder.itemView.paddingRight, (3 * density).toInt()
         )
 
         if (hasChildren[index]) {
@@ -191,8 +191,9 @@ class OutlineAdapter(
         holder.page.text = if (item.page < 0) " " else pageLabel(item.page)
 
         val isCurrent = index == currentIndex
-        holder.itemView.setBackgroundColor(if (isCurrent) holder.itemView.context.listHighlightColor else 0)
-        holder.title.setTypeface(null, if (isCurrent) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        holder.page.setTextColor(com.google.android.material.color.MaterialColors.getColor(holder.itemView.context, if (isCurrent) R.attr.shomerAccent else R.attr.shomerDim, 0xff14202e.toInt()))
+        holder.itemView.background = androidx.core.content.ContextCompat.getDrawable(holder.itemView.context, R.drawable.shomer_row)
+        holder.title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", if (isCurrent) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL))
     }
 
     companion object {

@@ -1,33 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Shomer copy: one row of the key menu / key map dialogs, sized for a 240x320 screen -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="38dp"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingLeft="8dp"
-    android:paddingRight="8dp"
-    android:background="@drawable/shomer_card"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp">
-
-    <TextView
-        android:id="@+id/dpad_row_key"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minWidth="48dp"
-        android:paddingRight="8dp"
-        android:singleLine="true"
-        android:textAppearance="?android:attr/textAppearanceSmall"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/dpad_row_name"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:textAppearance="?android:attr/textAppearanceSmall" />
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="36dp"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/shomer_row"
+    android:paddingStart="8dp" android:paddingEnd="6dp" android:paddingTop="4dp" android:paddingBottom="4dp">
+    <TextView android:id="@+id/dpad_row_name" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:ellipsize="end" android:maxLines="2" android:textAppearance="@style/ShomerRowTitle"/>
+    <TextView android:id="@+id/dpad_row_key" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxWidth="74dp" android:layout_marginStart="6dp" android:gravity="end" android:maxLines="1" android:ellipsize="end"
+        android:textAppearance="@style/ShomerRowValue"/>
 </LinearLayout>

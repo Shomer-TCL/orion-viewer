@@ -8,13 +8,13 @@
     <!--<android.support.v7.widget.Toolbar
         android:id="@+id/toolbar"
         android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/shomer_tab_height"
         app:layout_scrollFlags="scroll|enterAlways">-->
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/sliding_tabs"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/shomer_tab_height"
         app:layout_scrollFlags="scroll|enterAlways"
         app:tabGravity="fill"
         app:tabMode="fixed"
@@ -50,8 +50,7 @@
             </ViewAnimator>
 
 
-            <include layout="@layout/option_dialog_bottom_panel" />
-
         </LinearLayout>
     </ScrollView>
+    <include layout="@layout/option_dialog_bottom_panel" />
 </LinearLayout>

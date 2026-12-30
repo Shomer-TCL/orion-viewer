@@ -22,9 +22,9 @@ import universe.constellation.orion.viewer.R
 /** The high contrast D-pad row mark: blue frame over a light blue wash (modern-1), text stays readable. */
 fun rowMark(context: Context): Drawable =
     android.graphics.drawable.GradientDrawable().apply {
-        cornerRadius = 9 * context.resources.displayMetrics.density
+        cornerRadius = 6 * context.resources.displayMetrics.density
         val accent = com.google.android.material.color.MaterialColors.getColor(context, R.attr.shomerAccent, 0xff3d8bff.toInt())
-        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 48))
+        setColor(android.graphics.Color.TRANSPARENT)
         setStroke((2 * context.resources.displayMetrics.density).toInt(), accent)
     }
 
@@ -37,7 +37,7 @@ fun rowMark(context: Context): Drawable =
 fun ListView.installDpad(onHold: ((position: Int) -> Unit)? = null) {
     selector = rowMark(context)
     divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-    dividerHeight = (4 * resources.displayMetrics.density).toInt()
+    dividerHeight = (2 * resources.displayMetrics.density).toInt()
     setPadding((4 * resources.displayMetrics.density).toInt(), paddingTop, (4 * resources.displayMetrics.density).toInt(), paddingBottom)
     clipToPadding = false
     setDrawSelectorOnTop(true)
@@ -166,10 +166,38 @@ fun FragmentActivity.markPreferenceRows() {
                 list.clipToPadding = false
                 list.addItemDecoration(object : RecyclerView.ItemDecoration() {
                     override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
-                        outRect.bottom = (3 * parent.resources.displayMetrics.density).toInt()
-                        view.background = androidx.core.content.ContextCompat.getDrawable(view.context, R.drawable.shomer_card)
+                        outRect.bottom = parent.context.shomerDp(2)
                     }
                 })
+                fun styleRow(row: View) {
+                    val title = row.findViewById<android.widget.TextView>(android.R.id.title)
+                    val summary = row.findViewById<android.widget.TextView>(android.R.id.summary)
+                    val section = !row.isFocusable && !row.isClickable
+                    if (section) {
+                        row.background = null
+                        row.minimumHeight = row.context.shomerDp(24)
+                        title?.apply {
+                            textSize = 12f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            setTextColor(row.context.shomerColor(R.attr.shomerAccent))
+                        }
+                    } else {
+                        row.background = ContextCompat.getDrawable(row.context, R.drawable.shomer_row)
+                        row.minimumHeight = row.context.shomerDp(44)
+                        row.setPadding(row.context.shomerDp(6), row.context.shomerDp(8), row.context.shomerDp(6), row.context.shomerDp(8))
+                        title?.apply {
+                            textSize = 15f
+                            setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))
+                            setTextColor(row.context.shomerColor(R.attr.shomerText))
+                        }
+                        summary?.apply { textSize = 13f; setTextColor(row.context.shomerColor(R.attr.shomerDim)) }
+                    }
+                }
+                list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+                    override fun onChildViewAttachedToWindow(view: View) = styleRow(view)
+                    override fun onChildViewDetachedFromWindow(view: View) {}
+                })
+                for (i in 0 until list.childCount) styleRow(list.getChildAt(i))
             }
         }
     }, true)

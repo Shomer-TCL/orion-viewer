@@ -14,7 +14,7 @@
         android:singleLine="true"
         android:layout_centerVertical="true"
         android:paddingLeft="2dp"
-        android:textAppearance="?android:attr/textAppearanceMedium"
+        android:textAppearance="@style/ShomerRowTitle"
         />
 
     <TextView
@@ -24,7 +24,7 @@
         android:layout_height="wrap_content"
         android:singleLine="true"
         android:paddingRight="2dp"
-        android:textAppearance="?android:attr/textAppearanceMedium"/>
+        android:textAppearance="@style/ShomerRowTitle"/>
 
     <RadioButton
             android:id="@+id/checkBox"

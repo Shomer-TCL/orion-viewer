@@ -17,7 +17,7 @@
             android:layout_height="wrap_content"
             android:gravity="left|center_vertical"
             android:text="@string/crop_left"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"
@@ -44,7 +44,7 @@
             android:layout_height="wrap_content"
             android:gravity="left|center_vertical"
             android:text="@string/crop_right"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -56,7 +56,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"
@@ -71,7 +71,7 @@
             android:layout_height="wrap_content"
             android:gravity="left|center_vertical"
             android:text="@string/crop_top"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -83,7 +83,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"
@@ -98,7 +98,7 @@
             android:layout_height="wrap_content"
             android:gravity="left|center_vertical"
             android:text="@string/crop_bottom"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_minus"
@@ -110,7 +110,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="20sp" />
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/crop_plus"

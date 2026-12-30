@@ -1,4 +1,7 @@
 <resources>
+    <attr name="shomerFocusText" format="color|reference"/>
+    <color name="shomer_light_focus_text">#FF0A2540</color>
+    <color name="shomer_dark_focus_text">#FFFFFFFF</color>
     <attr name="shomerPage" format="color|reference" />
     <attr name="shomerCard" format="color|reference" />
     <attr name="shomerText" format="color|reference" />

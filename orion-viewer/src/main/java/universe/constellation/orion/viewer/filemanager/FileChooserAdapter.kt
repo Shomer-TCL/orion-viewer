@@ -121,6 +121,10 @@ class FileChooserAdapter(
 
             val fileName = newConvertView.findViewById<TextView>(R.id.fileName)
             fileName.text = name
+            newConvertView.findViewById<TextView>(R.id.fileMeta).text =
+                if (position == 0 && hasParent) context.getString(R.string.shomer_parent_folder)
+                else if (isDirectory) context.getString(R.string.shomer_folder)
+                else name.substringAfterLast('.', "").uppercase(java.util.Locale.ROOT).ifEmpty { context.getString(R.string.shomer_document) }
         }
 
         return newConvertView

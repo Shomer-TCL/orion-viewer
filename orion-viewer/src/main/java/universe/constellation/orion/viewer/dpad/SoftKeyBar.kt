@@ -47,18 +47,19 @@ internal fun softKeyBar(activity: Activity): View {
         this.id = id
         this.gravity = gravity or Gravity.CENTER_VERTICAL
         setTextColor(MaterialColors.getColor(activity, R.attr.shomerText, 0xff14202e.toInt()))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        paint.isFakeBoldText = true
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTypeface(null, android.graphics.Typeface.BOLD)
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
         isFocusable = false
+        setPadding(((if (gravity == Gravity.START) 10 else 4) * dp).toInt(), 0, ((if (gravity == Gravity.END) 10 else 4) * dp).toInt(), 0)
     }
     return LinearLayout(activity).apply {
         id = R.id.dpad_softkey_bar
         orientation = LinearLayout.HORIZONTAL
         setBackgroundColor(MaterialColors.getColor(activity, R.attr.shomerBar, 0xffcfdff0.toInt()))
-        setPadding((8 * dp).toInt(), (2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt())
-        minimumHeight = (24 * dp).toInt()
+        setPadding(0, 0, 0, 0)
+        minimumHeight = (32 * dp).toInt()
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         isFocusable = false
         addView(label(Gravity.START, R.id.dpad_softkey_left), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
