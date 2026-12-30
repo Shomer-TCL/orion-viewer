@@ -243,38 +243,46 @@ fun showKeysHelp(activity: OrionViewerActivity) {
     }
     rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_BACK, false), activity.getString(R.string.dpad_back_meaning))
 
-    val builder = AlertDialog.Builder(activity)
-        .setTitle(R.string.dpad_keys_title)
-        .setAdapter(KeyRowAdapter(rows), null)
-        .setPositiveButton(R.string.dpad_reset_keys) { _, _ ->
-            AlertDialog.Builder(activity)
-                .setMessage(R.string.dpad_reset_keys_question)
-                .setPositiveButton(R.string.dpad_reset_keys) { _, _ ->
-                    resetFlipKeys(keys)
-                    activity.showFastMessage(R.string.dpad_keys_reset_done)
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-        .setNegativeButton(R.string.dpad_close, null)
+    fun reset() {
+        AlertDialog.Builder(activity)
+            .setMessage(R.string.dpad_reset_keys_question)
+            .setPositiveButton(R.string.dpad_reset_keys) { _, _ ->
+                resetFlipKeys(keys)
+                activity.refreshSoftKeys()
+                activity.showFastMessage(R.string.dpad_keys_reset_done)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+    // The small screen has room for one action footer, not an additional alert button panel.
+    rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_SOFT_LEFT, false), activity.getString(R.string.dpad_reset_keys), ::reset)
     if (activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
-        builder.setNeutralButton(R.string.dpad_touch_zones) { _, _ ->
+        rows += KeyRow("", activity.getString(R.string.dpad_touch_zones)) {
             if (!activity.supportFragmentManager.isStateSaved) {
                 universe.constellation.orion.viewer.dialog.TapHelpDialog().show(activity.supportFragmentManager, "TAP_HELP")
             }
         }
     }
-    val dialog = builder.create()
+    rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_SOFT_RIGHT, false), activity.getString(R.string.dpad_close)) {}
+    val dialog = AlertDialog.Builder(activity)
+        .setTitle(R.string.dpad_keys_title)
+        .setAdapter(KeyRowAdapter(rows), null)
+        .create()
     dialog.show()
     dialog.anchorShomerMenu(activity, left = activity.getString(R.string.dpad_reset_keys), center = "")
     dialog.bindMenuShortcuts(activity, { it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT || it == KeyEvent.KEYCODE_MENU }) { code ->
         if (code == KeyEvent.KEYCODE_SOFT_LEFT) {
-            { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Unit }
+            { dialog.dismiss(); reset() }
         } else {
             { dialog.dismiss() }
         }
     }
-    dialog.listView?.installDpad()
+    dialog.listView?.apply {
+        setOnItemClickListener { _, _, position, _ ->
+            rows.getOrNull(position)?.run?.let { action -> dialog.dismiss(); action() }
+        }
+        installDpad()
+    }
 }
 
 /** Zoom by [factor] from the current zoom, also from a fit mode (its actual zoom), 10% to 500%. */
