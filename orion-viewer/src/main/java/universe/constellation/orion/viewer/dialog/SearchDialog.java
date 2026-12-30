@@ -266,7 +266,7 @@ public class SearchDialog extends DialogFragment {
     public void onActivityCreated(Bundle savedInstanceState) {
         super.onActivityCreated(savedInstanceState);
         if (searchField == null) return;
-        getDialog().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        getDialog().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         searchField.requestFocus();
     }
 
@@ -295,6 +295,17 @@ public class SearchDialog extends DialogFragment {
     public void onPause() {
         if (centerPress != null) centerPress.clear();
         super.onPause();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        Window w = requireDialog().getWindow();
+        if (w != null) {
+            int edge = Math.round(8 * getResources().getDisplayMetrics().density);
+            w.setLayout(Math.max(1, getResources().getDisplayMetrics().widthPixels - edge), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        }
     }
 
     private void closeSearch() {

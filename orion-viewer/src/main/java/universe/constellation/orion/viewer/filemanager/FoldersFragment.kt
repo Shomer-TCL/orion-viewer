@@ -84,28 +84,11 @@ class FoldersFragment : Fragment(R.layout.folder_view) {
         listView.adapter = adapter
         changeFolder(startFolder)
 
-        val panel = view.findViewById<LinearLayout>(R.id.file_manager_goto_panel)
-        storages.flatMap { it.folders + it }.map {
-            setupGotoButtonIfExists(panel, it)
-        }
-
         val grant = requireView().findViewById<Button>(R.id.file_manager_grant)
         grant.setOnClickListener {
             myActivity.requestPermissions(PERMISSION_FROM_FOLDER)
         }
         myActivity.onFoldersPageAvailable(this)
-    }
-
-    private fun setupGotoButtonIfExists(panel: LinearLayout, folder: Folder) {
-        if (folder.file.exists()) {
-            val goto = AppCompatButton(requireContext())
-            goto.text = folder.description
-            goto.setOnClickListener {
-                (requireActivity() as? OrionFileManagerActivityBase)?.analytics?.action("folderNavButton")
-                changeFolder(folder.file)
-            }
-            panel.addView(goto)
-        }
     }
 
     internal fun refreshFolder() {

@@ -172,7 +172,7 @@ fun FragmentActivity.markPreferenceRows() {
                 fun styleRow(row: View) {
                     val title = row.findViewById<android.widget.TextView>(android.R.id.title)
                     val summary = row.findViewById<android.widget.TextView>(android.R.id.summary)
-                    val section = !row.isFocusable && !row.isClickable
+                    val section = row.id == R.id.shomer_pref_category || (!row.isFocusable && !row.isClickable)
                     if (section) {
                         row.background = null
                         row.minimumHeight = row.context.shomerDp(24)
@@ -184,7 +184,15 @@ fun FragmentActivity.markPreferenceRows() {
                     } else {
                         row.background = ContextCompat.getDrawable(row.context, R.drawable.shomer_row)
                         row.minimumHeight = row.context.shomerDp(44)
-                        row.setPadding(row.context.shomerDp(6), row.context.shomerDp(8), row.context.shomerDp(6), row.context.shomerDp(8))
+                        if (row.id == R.id.shomer_pref_row) {
+                            row.setPadding(row.context.shomerDp(6), row.context.shomerDp(3), row.context.shomerDp(6), row.context.shomerDp(3))
+                            row.findViewById<android.widget.CheckBox>(android.R.id.checkbox)?.apply {
+                                minimumHeight = row.context.shomerDp(32)
+                                minimumWidth = row.context.shomerDp(32)
+                                layoutParams = layoutParams.apply { height = row.context.shomerDp(32) }
+                                setPadding(0, 0, 0, 0)
+                            }
+                        } else row.setPadding(row.context.shomerDp(6), row.context.shomerDp(4), row.context.shomerDp(6), row.context.shomerDp(4))
                         title?.apply {
                             textSize = 15f
                             setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))

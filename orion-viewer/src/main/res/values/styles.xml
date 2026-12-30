@@ -62,8 +62,11 @@
 
     <style name="Viewer_Dialog_Icon" >
         <item name="android:drawablePadding">2dp</item>
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:padding">5dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/shomer_row</item>
         <item name="tint">?attr/menuIconTint</item>
         <item name="drawableTint">?attr/navIconTint</item>
     </style>

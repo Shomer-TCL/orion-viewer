@@ -63,7 +63,11 @@
     <string name="shomer_menu_view">Page view</string>
     <string name="shomer_menu_more">More</string>
     <string name="shomer_apply">Apply</string>
-    <string name="shomer_previous">Previous</string>
+    <string name="shomer_previous">Prev</string>
+    <string name="shomer_reset_short">Reset</string>
+    <string name="shomer_search_document">Search document</string>
+    <string name="shomer_goto_title">Go to page</string>
+    <string name="shomer_zoom_title">Zoom</string>
     <string name="shomer_settings_transfer">Import / export settings</string>
     <item name="shomer_menu_header" type="id"/>
     <item name="shomer_menu_list" type="id"/>

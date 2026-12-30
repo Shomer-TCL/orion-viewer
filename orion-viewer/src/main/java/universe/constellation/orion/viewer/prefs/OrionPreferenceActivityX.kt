@@ -195,13 +195,30 @@ class StoredStringListPreference @JvmOverloads constructor(
 
 abstract class SwitchHeaderPreferenceFragment : PreferenceFragmentCompat() {
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Apply the actual compact layout before PreferenceGroupAdapter measures/binds it.
+        // SeekBarPreference owns its special value/slider layout: do not replace it.
+        fun compact(group: androidx.preference.PreferenceGroup) {
+            for (index in 0 until group.preferenceCount) {
+                val pref = group.getPreference(index)
+                when (pref) {
+                    is androidx.preference.PreferenceCategory -> pref.layoutResource = R.layout.shomer_preference_category
+                    is androidx.preference.SeekBarPreference -> Unit
+                    else -> pref.layoutResource = R.layout.shomer_preference
+                }
+                pref.isIconSpaceReserved = false
+                if (pref.summaryProvider == null && pref.title?.toString() == pref.summary?.toString()) pref.summary = null
+                if (pref is androidx.preference.PreferenceGroup) compact(pref)
+            }
+        }
+        preferenceScreen?.let(::compact)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val title = preferenceScreen.title
         (requireActivity() as AppCompatActivity).supportActionBar?.title = title
-        val summary = preferenceScreen.summary
-        if (title != summary) {
-            (requireActivity() as AppCompatActivity).supportActionBar?.subtitle = summary
-        }
+        (requireActivity() as AppCompatActivity).supportActionBar?.subtitle = null
     }
 }

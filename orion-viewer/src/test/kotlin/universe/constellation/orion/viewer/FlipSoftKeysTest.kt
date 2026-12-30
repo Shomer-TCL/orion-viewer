@@ -192,6 +192,19 @@ class FlipSoftKeysTest {
         assertEquals(6f, card.cornerRadius, .1f)
     }
 
+    @Test fun actualSettingsPreferenceLayoutIsCompactAndDoesNotRepeatTitle() {
+        val a = open(OrionPreferenceActivityX::class.java)
+        idle()
+        val fragment = a.supportFragmentManager.findFragmentById(R.id.settings_container) as androidx.preference.PreferenceFragmentCompat
+        val appearance = fragment.findPreference<androidx.preference.Preference>("APPEARANCE")!!
+        assertEquals(R.layout.shomer_preference, appearance.layoutResource)
+        assertEquals(null, appearance.summary)
+        val row = a.layoutInflater.inflate(R.layout.shomer_preference, android.widget.ListView(a), false)
+        assertEquals(44, row.minimumHeight)
+        assertEquals(15f, row.findViewById<TextView>(android.R.id.title).textSize, .1f)
+        assertEquals(13f, row.findViewById<TextView>(android.R.id.summary).textSize, .1f)
+    }
+
     @Test fun appIsCalledPdfReader() {
         assertEquals("PDF Reader", RuntimeEnvironment.getApplication().getString(R.string.app_name))
     }

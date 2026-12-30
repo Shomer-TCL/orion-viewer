@@ -37,6 +37,7 @@ class StatusBar(
     private val battery = statusBar.findViewById<ImageView>(R.id.batteryLevel)
 
     init {
+        applyShomerChrome()
         val globalOptions = activity.globalOptions
         globalOptions.SHOW_BATTERY_STATUS.observe(activity) {
             battery.setVisibleOrGone(it)
@@ -122,7 +123,13 @@ class StatusBar(
     }
 
     fun setColorMatrix(colorMatrix: FloatArray?) {
-        val transformedColor = ColorUtil.transformColor(Color.BLACK, colorMatrix)
+        // The document may use inverted colors, but this is application chrome, not a rendered page.
+        applyShomerChrome()
+    }
+
+    private fun applyShomerChrome() {
+        panel.setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(activity, R.attr.shomerBar, 0xffcfdff0.toInt()))
+        val transformedColor = com.google.android.material.color.MaterialColors.getColor(activity, R.attr.shomerText, 0xff14202e.toInt())
         (0 until panel.childCount).forEach {
             when (val child = panel.getChildAt(it)) {
                 is TextView -> {

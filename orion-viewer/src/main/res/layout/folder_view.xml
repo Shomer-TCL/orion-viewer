@@ -28,6 +28,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/file_manager_grant_read_permissions"
+                android:textAllCaps="false" android:textSize="14sp" android:minHeight="32dp" android:background="@drawable/shomer_row"
                 android:visibility="gone" />
 
         </LinearLayout>

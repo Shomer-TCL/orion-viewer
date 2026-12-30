@@ -1093,6 +1093,11 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
             if (activeBookOption === dialog) activeBookOption = null
         }
         dialog.show()
+        dialog.window?.apply {
+            setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+            val edge = dpToPixels(8f)
+            setLayout((resources.displayMetrics.widthPixels - edge).coerceAtLeast(1), WindowManager.LayoutParams.WRAP_CONTENT)
+        }
         return true
     }
 

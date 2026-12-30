@@ -276,7 +276,7 @@ fun showKeysHelp(activity: OrionViewerActivity) {
     }
     rows += KeyRow(keyLabel(activity, KeyEvent.KEYCODE_SOFT_RIGHT, false), activity.getString(R.string.dpad_close)) {}
     val shown = showShomerMenu(activity, activity.getString(R.string.dpad_keys_title), KeyRowAdapter(rows),
-        left = activity.getString(R.string.dpad_reset_keys), center = "") { dialog, position ->
+        left = activity.getString(R.string.shomer_reset_short), center = "") { dialog, position ->
         rows.getOrNull(position)?.run?.let { action -> dialog.dismiss(); action() }
     }
     val dialog = shown.dialog
