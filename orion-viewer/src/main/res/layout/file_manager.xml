@@ -31,7 +31,10 @@
                 app:tabPaddingEnd="4dp"
                 app:tabIconTint="?attr/navIconTint"
                 app:tabTextAppearance="@style/TabNoAllCaps"
-                app:tabInlineLabel="true"/>
+                app:tabInlineLabel="true"
+                app:tabIndicatorColor="?attr/shomerAccent"
+                app:tabSelectedTextColor="?attr/shomerAccent"
+                app:tabTextColor="?attr/shomerDim"/>
         </androidx.appcompat.widget.Toolbar>
 
 

@@ -58,8 +58,9 @@ fun showMenuList(activity: Activity, title: CharSequence?, menu: Menu, onPick: (
         .setAdapter(MenuRowAdapter(items)) { _, which -> pick(items[which]) }
         .create()
     dialog.show()
-    dialog.bindMenuShortcuts(activity, { it in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 || isMenuKey(it) }) { keyCode ->
-        if (isMenuKey(keyCode)) {
+    dialog.anchorShomerMenu(activity)
+    dialog.bindMenuShortcuts(activity, { it in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 || isMenuKey(it) || it == KeyEvent.KEYCODE_SOFT_RIGHT }) { keyCode ->
+        if (isMenuKey(keyCode) || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
             { dialog.dismiss() }
         } else {
             val index = keyCode - KeyEvent.KEYCODE_1
@@ -105,5 +106,37 @@ internal fun AlertDialog.bindMenuShortcuts(
         }
         // Out-of-range menu numbers and orphaned releases still belong to this visible menu.
         true
+    }
+}
+
+/** Anchored Shomer key menu. The footer is outside the selectable list; physical keys own navigation. */
+internal fun AlertDialog.anchorShomerMenu(activity: Activity) {
+    val w = window ?: return
+    w.setGravity(android.view.Gravity.BOTTOM)
+    w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+    val list = listView ?: return
+    val parent = list.parent as? ViewGroup
+    if (parent != null) {
+        val index = parent.indexOfChild(list)
+        val params = list.layoutParams
+        parent.removeViewAt(index)
+        val column = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        parent.addView(column, index, params)
+        column.addView(list, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val bar = softKeyBar(activity)
+        bar.findViewById<TextView>(R.id.dpad_softkey_center).text = activity.getString(R.string.dpad_soft_select)
+        bar.findViewById<TextView>(R.id.dpad_softkey_right).text = activity.getString(R.string.dpad_key_back)
+        column.addView(bar, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+    list.post {
+        if (!isShowing) return@post
+        val max = (context.resources.displayMetrics.heightPixels * 0.58f).toInt()
+        if (list.height > max) {
+            list.layoutParams = list.layoutParams.apply { height = max }
+        }
+        list.requestFocus()
+        if (list.selectedItemPosition < 0 && list.count > 0) list.setSelection(0)
     }
 }

@@ -796,12 +796,20 @@ class OrionViewerActivity : OrionBaseActivity(viewerType = Device.VIEWER_ACTIVIT
         })
     }
 
+    override fun centerKeyLabel(): String = when (val action = boundAction(orionApplication.keyBindingPrefs, KeyEvent.KEYCODE_DPAD_CENTER)) {
+        Action.NEXT -> getString(R.string.dpad_soft_next)
+        Action.KEY_MENU -> getString(R.string.dpad_soft_menu)
+        Action.NONE -> ""
+        else -> action.getActionName(this)
+    }
+
     //Shomer copy: the bar shows what the soft keys are bound to in the key map
     override fun softKeyLabels(): Pair<String, String> {
         val keys = orionApplication.keyBindingPrefs
         fun name(keyCode: Int, unbound: Int): String = when (val action = boundAction(keys, keyCode)) {
             Action.NONE -> getString(unbound)
             Action.KEY_MENU, Action.OPTIONS -> getString(R.string.dpad_soft_menu)
+            Action.OPEN_BOOK -> getString(R.string.dpad_soft_files)
             else -> action.getActionName(this)
         }
         return name(KeyEvent.KEYCODE_SOFT_LEFT, R.string.dpad_soft_menu) to name(KeyEvent.KEYCODE_SOFT_RIGHT, R.string.dpad_soft_next)

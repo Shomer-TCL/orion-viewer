@@ -31,8 +31,9 @@ private fun flipKeyMap(): List<Binding> {
         key(KeyEvent.KEYCODE_DPAD_DOWN, Action.SCROLL_DOWN),
         key(KeyEvent.KEYCODE_DPAD_LEFT, Action.SCROLL_LEFT),
         key(KeyEvent.KEYCODE_DPAD_RIGHT, Action.SCROLL_RIGHT),
-        key(KeyEvent.KEYCODE_DPAD_CENTER, Action.KEY_MENU, Action.KEYS_HELP),
+        key(KeyEvent.KEYCODE_DPAD_CENTER, Action.NEXT, Action.KEYS_HELP),
         key(KeyEvent.KEYCODE_SOFT_LEFT, Action.KEY_MENU, Action.OPTIONS),
+        key(KeyEvent.KEYCODE_SOFT_RIGHT, Action.OPEN_BOOK),
         key(KeyEvent.KEYCODE_VOLUME_UP, Action.ZOOM_IN),
         key(KeyEvent.KEYCODE_VOLUME_DOWN, Action.ZOOM_OUT),
         key(KeyEvent.KEYCODE_1, Action.SHOW_OUTLINE, Action.NAVIGATE_BACK),
@@ -187,8 +188,9 @@ fun showKeyMenu(activity: OrionViewerActivity) {
         .setAdapter(KeyRowAdapter(rows)) { _, which -> rows[which].run?.invoke() }
         .create()
     dialog.show()
-    dialog.bindMenuShortcuts(activity, { isShortcutKey(it) || it == KeyEvent.KEYCODE_SOFT_LEFT }) { keyCode ->
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
+    dialog.anchorShomerMenu(activity)
+    dialog.bindMenuShortcuts(activity, { isShortcutKey(it) || it == KeyEvent.KEYCODE_SOFT_LEFT || it == KeyEvent.KEYCODE_SOFT_RIGHT }) { keyCode ->
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
             { dialog.dismiss() }
         } else {
             val action = boundAction(keys, keyCode)

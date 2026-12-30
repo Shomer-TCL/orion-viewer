@@ -4,8 +4,13 @@
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:minHeight="@dimen/min_entry_height"
-    android:orientation="horizontal">
+    android:minHeight="38dp"
+    android:orientation="horizontal"
+    android:background="@drawable/shomer_card"
+    android:paddingLeft="8dp"
+    android:paddingRight="8dp"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
 
     <ImageView
         android:id="@+id/fileImage"
@@ -15,8 +20,11 @@
 
     <TextView
         android:id="@+id/fileName"
-        android:layout_width="fill_parent"
+        android:layout_width="0dp"
+        android:layout_weight="1"
         android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:ellipsize="end"
         android:paddingLeft="5dp"
         android:textAppearance="?android:attr/textAppearanceMedium" />
 </LinearLayout>

@@ -1,0 +1,26 @@
+<resources>
+    <attr name="shomerPage" format="color|reference" />
+    <attr name="shomerCard" format="color|reference" />
+    <attr name="shomerText" format="color|reference" />
+    <attr name="shomerDim" format="color|reference" />
+    <attr name="shomerAccent" format="color|reference" />
+    <attr name="shomerLine" format="color|reference" />
+    <attr name="shomerFocus" format="color|reference" />
+    <attr name="shomerBar" format="color|reference" />
+    <color name="shomer_light_page">#FFE2ECF7</color>
+    <color name="shomer_light_card">#FFF1F7FD</color>
+    <color name="shomer_light_text">#FF14202E</color>
+    <color name="shomer_light_dim">#FF4C5B70</color>
+    <color name="shomer_light_accent">#FF1B57B0</color>
+    <color name="shomer_light_line">#FFBFD1E6</color>
+    <color name="shomer_light_focus">#FFA9CBF1</color>
+    <color name="shomer_light_bar">#FFCFDFF0</color>
+    <color name="shomer_dark_page">#FF0B0E13</color>
+    <color name="shomer_dark_card">#FF161B22</color>
+    <color name="shomer_dark_text">#FFF2F4F7</color>
+    <color name="shomer_dark_dim">#FFC9D1DC</color>
+    <color name="shomer_dark_accent">#FF3D8BFF</color>
+    <color name="shomer_dark_line">#FF232A35</color>
+    <color name="shomer_dark_focus">#FF1E2A3C</color>
+    <color name="shomer_dark_bar">#FF161B22</color>
+</resources>

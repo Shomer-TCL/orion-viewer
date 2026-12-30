@@ -10,12 +10,12 @@
 
     <EditText
         android:id="@+id/searchText"
-        android:layout_width="fill_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:inputType="text"
         android:imeOptions="actionSearch"
-        android:minWidth="200dp" />
+        android:minWidth="0dp" />
 
     <ImageButton
         android:id="@+id/searchNext"

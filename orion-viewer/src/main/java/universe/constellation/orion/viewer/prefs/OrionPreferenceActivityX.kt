@@ -88,6 +88,17 @@ class BehaviourPreferenceFragment : SwitchHeaderPreferenceFragment() {
 class AppearancePreferenceFragment : SwitchHeaderPreferenceFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
          setPreferencesFromResource(R.xml.user_pref_appearance, rootKey)
+         findPreference<ListPreference>(GlobalOptions.APPLICATION_THEME)?.apply {
+             if (value == "ANDROID_DARK" || value == "ANDROID_LIGHT") {
+                 val legacy = value
+                 isPersistent = false
+                 try { value = if (legacy == "ANDROID_DARK") "DARK" else "LIGHT" } finally { isPersistent = true }
+             }
+             setOnPreferenceChangeListener { _, _ ->
+                 view?.post { activity?.recreate() }
+                 true
+             }
+         }
     }
 }
 

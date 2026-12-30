@@ -73,6 +73,8 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
     val globalOptions
         get() = orionApplication.options
 
+    private var appliedThemeId = 0
+
     @SuppressLint("MissingSuperCall")
     override fun onCreate(savedInstanceState: Bundle?) {
         onOrionCreate(savedInstanceState, -1)
@@ -81,6 +83,7 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
     @JvmOverloads
     protected fun onOrionCreate(savedInstanceState: Bundle?, layoutId: Int, addToolbar: Boolean = true, displayHomeAsUpEnabled: Boolean = false) {
         orionApplication.applyTheme(this)
+        appliedThemeId = orionApplication.themeId
         orionApplication.updateLanguage(resources)
 
         if (this is OrionViewerActivity || this is OrionFileManagerActivityBase) {
@@ -153,11 +156,13 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
     protected open fun softKeyLabels(): Pair<String, String> =
         (if (hasAppMenu()) getString(R.string.dpad_soft_menu) else "") to getString(R.string.dpad_key_back)
 
+    protected open fun centerKeyLabel(): String = getString(R.string.dpad_soft_select)
+
     /** Updates the bar's labels after the menu or the key bindings changed. */
     fun refreshSoftKeys() {
         if (!showsSoftKeyBar()) return
         val (left, right) = softKeyLabels()
-        setSoftKeyLabels(this, left, right)
+        setSoftKeyLabels(this, left, right, centerKeyLabel())
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
@@ -170,6 +175,10 @@ abstract class OrionBaseActivity(val viewerType: Int = Device.DEFAULT_ACTIVITY) 
 
     override fun onResume() {
         super.onResume()
+        if (appliedThemeId != orionApplication.themeId && !isFinishing) {
+            recreate()
+            return
+        }
         window.decorView.post { refreshSoftKeys() }
     }
 

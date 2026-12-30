@@ -1,6 +1,9 @@
 package universe.constellation.orion.viewer.dialog
 
 import android.view.View
+import android.view.KeyEvent
+import android.widget.TextView
+import universe.constellation.orion.viewer.dpad.OkHold
 import android.widget.ImageButton
 import androidx.appcompat.app.AppCompatDialog
 import androidx.appcompat.widget.TooltipCompat
@@ -34,4 +37,27 @@ fun AppCompatDialog.initOptionDialogPanel(
     button(R.id.option_dialog_bottom_preview, preview)
     button(R.id.option_dialog_bottom_close, if (preview == null) ({ dismiss() }) else null)
     button(R.id.option_dialog_bottom_apply, apply)
+
+    findViewById<TextView>(R.id.option_soft_left)?.setText(if (revert != null) R.string.option_dialog_revert else R.string.dpad_close)
+    findViewById<TextView>(R.id.option_soft_right)?.setText(R.string.option_dialog_apply)
+    val decor = window?.decorView ?: return
+    val soft = OkHold().apply { bindTo(decor) }
+    setOnKeyListener { _, code, event ->
+        if (code != KeyEvent.KEYCODE_SOFT_LEFT && code != KeyEvent.KEYCODE_SOFT_RIGHT) {
+            soft.clear()
+            return@setOnKeyListener false
+        }
+        soft.onKey(event) {
+            OkHold.Target(
+                stillOwns = { isShowing && window?.decorView === decor && decor.hasWindowFocus() },
+                click = {
+                    if (code == KeyEvent.KEYCODE_SOFT_RIGHT) apply()
+                    else { revert?.invoke(); dismiss() }
+                },
+                hold = if (code == KeyEvent.KEYCODE_SOFT_LEFT) preview else null,
+                release = {},
+            )
+        }
+        true
+    }
 }

@@ -21,7 +21,12 @@ import universe.constellation.orion.viewer.R
 
 /** The high contrast D-pad row mark: blue frame over a light blue wash (modern-1), text stays readable. */
 fun rowMark(context: Context): Drawable =
-    ContextCompat.getDrawable(context, R.drawable.dpad_row_focus)!!
+    android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = 9 * context.resources.displayMetrics.density
+        val accent = com.google.android.material.color.MaterialColors.getColor(context, R.attr.shomerAccent, 0xff3d8bff.toInt())
+        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 48))
+        setStroke((2 * context.resources.displayMetrics.density).toInt(), accent)
+    }
 
 /**
  * D-pad for a [ListView]: Up/Down move exactly one enabled row and keep it on screen,
@@ -31,6 +36,10 @@ fun rowMark(context: Context): Drawable =
  */
 fun ListView.installDpad(onHold: ((position: Int) -> Unit)? = null) {
     selector = rowMark(context)
+    divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+    dividerHeight = (4 * resources.displayMetrics.density).toInt()
+    setPadding((4 * resources.displayMetrics.density).toInt(), paddingTop, (4 * resources.displayMetrics.density).toInt(), paddingBottom)
+    clipToPadding = false
     setDrawSelectorOnTop(true)
     itemsCanFocus = false
     val ok = OkHold()
@@ -151,7 +160,17 @@ fun RecyclerView.stepFocusedRow(down: Boolean): Boolean {
 fun FragmentActivity.markPreferenceRows() {
     supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
-            if (f is PreferenceFragmentCompat) f.listView?.markFocusedRow()
+            if (f is PreferenceFragmentCompat) f.listView?.let { list ->
+                list.markFocusedRow()
+                list.setPadding((4 * list.resources.displayMetrics.density).toInt(), list.paddingTop, (4 * list.resources.displayMetrics.density).toInt(), list.paddingBottom)
+                list.clipToPadding = false
+                list.addItemDecoration(object : RecyclerView.ItemDecoration() {
+                    override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                        outRect.bottom = (3 * parent.resources.displayMetrics.density).toInt()
+                        view.background = androidx.core.content.ContextCompat.getDrawable(view.context, R.drawable.shomer_card)
+                    }
+                })
+            }
         }
     }, true)
 }

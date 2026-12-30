@@ -60,4 +60,15 @@
 
     </LinearLayout>
 
+    <LinearLayout android:layout_width="match_parent" android:layout_height="24dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="?attr/shomerBar">
+        <TextView android:id="@+id/option_soft_left" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1" android:gravity="start|center_vertical"
+            android:paddingStart="8dp" android:textColor="?attr/shomerText" android:textSize="12sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/option_soft_right" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1" android:gravity="end|center_vertical"
+            android:paddingEnd="8dp" android:textColor="?attr/shomerText" android:textSize="12sp" android:textStyle="bold"/>
+    </LinearLayout>
+
 </LinearLayout>

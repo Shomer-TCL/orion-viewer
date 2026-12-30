@@ -128,35 +128,67 @@
 
     <!-- Shomer modern look (modern-1): the default theme uses the store palette -->
     <style name="Theme.Orion.Dark.NoActionBar" parent="Theme.AppCompat.NoActionBar">
+        <item name="shomerPage">@color/shomer_dark_page</item>
+        <item name="shomerCard">@color/shomer_dark_card</item>
+        <item name="shomerText">@color/shomer_dark_text</item>
+        <item name="shomerDim">@color/shomer_dark_dim</item>
+        <item name="shomerAccent">@color/shomer_dark_accent</item>
+        <item name="shomerLine">@color/shomer_dark_line</item>
+        <item name="shomerFocus">@color/shomer_dark_focus</item>
+        <item name="shomerBar">@color/shomer_dark_bar</item>
         <item name="android:fitsSystemWindows">true</item>
-        <item name="navIconTint">@color/shomer_fg</item>
-        <item name="appIconTint">?attr/navIconTint</item>
-        <item name="menuIconTint">?attr/navIconTint</item>
-
-        <item name="colorPrimary">@color/shomer_surface</item>
-        <item name="colorPrimaryDark">@color/shomer_bg</item>
-        <item name="colorAccent">@color/shomer_accent</item>
-        <item name="colorControlActivated">@color/shomer_accent</item>
-        <item name="android:windowBackground">@color/shomer_bg</item>
-        <item name="android:colorBackground">@color/shomer_bg</item>
-        <item name="android:statusBarColor">@color/shomer_bg</item>
-        <item name="android:navigationBarColor">@color/shomer_bg</item>
-        <item name="android:textColorPrimary">@color/shomer_fg</item>
-        <item name="android:textColorSecondary">@color/shomer_dim</item>
-        <item name="colorControlHighlight">@color/shomer_focus_fill</item>
-
-        <item name="newMenuTint">@color/shomer_fg</item>
-        <item name="newMenuBackground">@color/shomer_surface</item>
+        <item name="navIconTint">?attr/shomerText</item>
+        <item name="appIconTint">?attr/shomerText</item>
+        <item name="menuIconTint">?attr/shomerText</item>
+        <item name="colorPrimary">?attr/shomerBar</item>
+        <item name="colorPrimaryDark">?attr/shomerPage</item>
+        <item name="colorAccent">?attr/shomerAccent</item>
+        <item name="colorControlNormal">?attr/shomerDim</item>
+        <item name="colorControlActivated">?attr/shomerAccent</item>
+        <item name="colorControlHighlight">?attr/shomerFocus</item>
+        <item name="android:windowBackground">?attr/shomerPage</item>
+        <item name="android:colorBackground">?attr/shomerPage</item>
+        <item name="android:colorBackgroundFloating">?attr/shomerCard</item>
+        <item name="android:statusBarColor">?attr/shomerPage</item>
+        <item name="android:navigationBarColor">?attr/shomerBar</item>
+        <item name="android:textColorPrimary">?attr/shomerText</item>
+        <item name="android:textColorSecondary">?attr/shomerDim</item>
+        <item name="android:textColorHint">?attr/shomerDim</item>
+        <item name="newMenuTint">?attr/shomerText</item>
+        <item name="newMenuBackground">?attr/shomerCard</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <style name="Theme.Orion.Light.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="shomerPage">@color/shomer_light_page</item>
+        <item name="shomerCard">@color/shomer_light_card</item>
+        <item name="shomerText">@color/shomer_light_text</item>
+        <item name="shomerDim">@color/shomer_light_dim</item>
+        <item name="shomerAccent">@color/shomer_light_accent</item>
+        <item name="shomerLine">@color/shomer_light_line</item>
+        <item name="shomerFocus">@color/shomer_light_focus</item>
+        <item name="shomerBar">@color/shomer_light_bar</item>
         <item name="android:fitsSystemWindows">true</item>
-        <item name="navIconTint">@color/toolbar_icon_tint</item>
-        <item name="appIconTint">?attr/navIconTint</item>
-        <item name="menuIconTint">?attr/navIconTint</item>
-
-        <item name="newMenuTint">?attr/navIconTint</item>
-        <item name="newMenuBackground">?attr/colorPrimary</item>
+        <item name="navIconTint">?attr/shomerText</item>
+        <item name="appIconTint">?attr/shomerText</item>
+        <item name="menuIconTint">?attr/shomerText</item>
+        <item name="colorPrimary">?attr/shomerBar</item>
+        <item name="colorPrimaryDark">?attr/shomerPage</item>
+        <item name="colorAccent">?attr/shomerAccent</item>
+        <item name="colorControlNormal">?attr/shomerDim</item>
+        <item name="colorControlActivated">?attr/shomerAccent</item>
+        <item name="colorControlHighlight">?attr/shomerFocus</item>
+        <item name="android:windowBackground">?attr/shomerPage</item>
+        <item name="android:colorBackground">?attr/shomerPage</item>
+        <item name="android:colorBackgroundFloating">?attr/shomerCard</item>
+        <item name="android:statusBarColor">?attr/shomerPage</item>
+        <item name="android:navigationBarColor">?attr/shomerBar</item>
+        <item name="android:textColorPrimary">?attr/shomerText</item>
+        <item name="android:textColorSecondary">?attr/shomerDim</item>
+        <item name="android:textColorHint">?attr/shomerDim</item>
+        <item name="newMenuTint">?attr/shomerText</item>
+        <item name="newMenuBackground">?attr/shomerCard</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
     <style name="Theme.Orion.Android.Dark.NoActionBar" parent="Theme.Orion.Dark.NoActionBar">

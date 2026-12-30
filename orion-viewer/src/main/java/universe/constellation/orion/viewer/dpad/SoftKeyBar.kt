@@ -9,7 +9,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
+import com.google.android.material.color.MaterialColors
 import universe.constellation.orion.viewer.R
 
 /*
@@ -35,17 +35,18 @@ fun installSoftKeyBar(activity: Activity) {
 }
 
 /** Sets the two labels; an empty label means the key does nothing on this screen. */
-fun setSoftKeyLabels(activity: Activity, left: String, right: String) {
+fun setSoftKeyLabels(activity: Activity, left: String, right: String, center: String = activity.getString(R.string.dpad_soft_select)) {
+    activity.findViewById<TextView>(R.id.dpad_softkey_center)?.text = center
     activity.findViewById<TextView>(R.id.dpad_softkey_left)?.text = left
     activity.findViewById<TextView>(R.id.dpad_softkey_right)?.text = right
 }
 
-private fun softKeyBar(activity: Activity): View {
+internal fun softKeyBar(activity: Activity): View {
     val dp = activity.resources.displayMetrics.density
     fun label(gravity: Int, id: Int) = TextView(activity).apply {
         this.id = id
         this.gravity = gravity or Gravity.CENTER_VERTICAL
-        setTextColor(ContextCompat.getColor(activity, R.color.shomer_fg))
+        setTextColor(MaterialColors.getColor(activity, R.attr.shomerText, 0xff14202e.toInt()))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         paint.isFakeBoldText = true
         isSingleLine = true
@@ -55,11 +56,13 @@ private fun softKeyBar(activity: Activity): View {
     return LinearLayout(activity).apply {
         id = R.id.dpad_softkey_bar
         orientation = LinearLayout.HORIZONTAL
-        setBackgroundColor(ContextCompat.getColor(activity, R.color.shomer_surface))
+        setBackgroundColor(MaterialColors.getColor(activity, R.attr.shomerBar, 0xffcfdff0.toInt()))
         setPadding((8 * dp).toInt(), (2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt())
-        minimumHeight = (20 * dp).toInt()
+        minimumHeight = (24 * dp).toInt()
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         isFocusable = false
         addView(label(Gravity.START, R.id.dpad_softkey_left), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(label(Gravity.CENTER, R.id.dpad_softkey_center), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         addView(label(Gravity.END, R.id.dpad_softkey_right), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     }
 }

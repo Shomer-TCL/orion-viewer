@@ -113,6 +113,30 @@ class FlipSoftKeysTest {
         assertEquals(1, bars)
     }
 
+    @Test fun explicitShomerThemesAndLegacyCompatibility() {
+        val app = RuntimeEnvironment.getApplication() as universe.constellation.orion.viewer.prefs.OrionApplication
+        for ((name, expected) in listOf(
+            "LIGHT" to 0xffe2ecf7.toInt(), "DARK" to 0xff0b0e13.toInt(),
+            "ANDROID_LIGHT" to 0xffe2ecf7.toInt(), "ANDROID_DARK" to 0xff0b0e13.toInt(),
+        )) {
+            app.options.saveStringProperty(universe.constellation.orion.viewer.prefs.GlobalOptions.APPLICATION_THEME, name)
+            val c = Robolectric.buildActivity(OrionHelpActivity::class.java).setup()
+            val a = c.get()
+            assertEquals(expected, com.google.android.material.color.MaterialColors.getColor(a, R.attr.shomerPage, 0))
+            assertEquals("Select", a.findViewById<TextView>(R.id.dpad_softkey_center).text.toString())
+            c.pause().stop().destroy()
+        }
+    }
+
+    @Test fun newDefaultKeyMapHasDirectPageAndFilesActions() {
+        val app = RuntimeEnvironment.getApplication() as universe.constellation.orion.viewer.prefs.OrionApplication
+        val keys = app.keyBindingPrefs
+        universe.constellation.orion.viewer.dpad.resetFlipKeys(keys)
+        assertEquals(Action.NEXT, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(Action.OPEN_BOOK, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertEquals(Action.KEY_MENU, universe.constellation.orion.viewer.dpad.boundAction(keys, KeyEvent.KEYCODE_SOFT_LEFT))
+    }
+
     @Test fun appIsCalledPdfReader() {
         assertEquals("PDF Reader", RuntimeEnvironment.getApplication().getString(R.string.app_name))
     }

@@ -119,10 +119,14 @@ class OrionApplication : Application(), DefaultLifecycleObserver {
     private val appTheme: String
         get() {
             val theme = options.applicationTheme
-            return if ("DEFAULT" == theme) device.defaultTheme else theme
+            return when (theme) {
+                "DARK", "ANDROID_DARK" -> "DARK"
+                "LIGHT", "ANDROID_LIGHT" -> "LIGHT"
+                else -> if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES) "DARK" else "LIGHT"
+            }
         }
 
-    private val themeId: Int
+    internal val themeId: Int
         get() = when(appTheme) {
             "DARK" -> R.style.Theme_Orion_Dark_NoActionBar
             "LIGHT" -> R.style.Theme_Orion_Light_NoActionBar

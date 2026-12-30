@@ -48,5 +48,8 @@
 
     <item name="dpad_softkey_bar" type="id"/>
     <item name="dpad_softkey_left" type="id"/>
+    <item name="dpad_softkey_center" type="id"/>
+    <string name="dpad_soft_files">Files</string>
+    <string name="dpad_soft_select">Select</string>
     <item name="dpad_softkey_right" type="id"/>
 </resources>

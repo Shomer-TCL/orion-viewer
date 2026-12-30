@@ -362,7 +362,12 @@ abstract class OrionFileManagerActivityBase @JvmOverloads constructor(
             for (i in 0 until tabLayout.tabCount) {
                 tabLayout.getTabAt(i)?.apply {
                     contentDescription = text
-                    text = null
+                    icon = null
+                    text = when (i) {
+                        0 -> getString(R.string.dpad_soft_files)
+                        1 -> getString(R.string.file_manager_history)
+                        else -> getString(R.string.file_manager_contribution)
+                    }
                 }
             }
         }

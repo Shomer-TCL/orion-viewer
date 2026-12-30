@@ -76,7 +76,7 @@ public class SearchDialog extends DialogFragment {
         SearchDialog fragment = new SearchDialog();
         Bundle args = new Bundle();
         fragment.setArguments(args);
-        fragment.setStyle(STYLE_NO_FRAME, R.style.Theme_AppCompat_Light_Dialog);
+        fragment.setStyle(STYLE_NO_FRAME, 0);
         return fragment;
     }
 
@@ -109,7 +109,7 @@ public class SearchDialog extends DialogFragment {
         searchField = dialog.findViewById(R.id.searchText);
         searchField.getBackground().setAlpha(ALPHA);
         int textColor = searchField.getTextColors().getDefaultColor();
-        searchField.setTextColor(ColorUtil.transformColor(textColor, orionViewerActivity.getFullScene().getColorStuff().getColorMatrix()));
+        searchField.setTextColor(textColor);
 
         //the previous query, selected: enter continues it, typing replaces it
         searchField.setText(savedQuery(orionViewerActivity));
