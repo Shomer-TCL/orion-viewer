@@ -94,9 +94,9 @@ abstract class BaseInstrumentationTest : BaseTest() {
         }
     }
 
-    /** The check mark applies and closes the dialog. */
+    /** The right softkey action applies and closes the dialog. */
     protected fun applyZoom() {
-        Espresso.onView(ViewMatchers.withId(R.id.option_dialog_bottom_apply)).perform(ViewActions.click())
+        Espresso.onView(ViewMatchers.withId(R.id.option_soft_right)).perform(ViewActions.click())
     }
 
     protected fun ActivityScenario<OrionViewerActivity>.applyGoTo() {
@@ -104,7 +104,7 @@ abstract class BaseInstrumentationTest : BaseTest() {
             it.globalOptions.isNewUI
         }
         if (!isNewUI) {
-            Espresso.onView(ViewMatchers.withId(R.id.option_dialog_bottom_apply)).perform(ViewActions.click())
+            Espresso.onView(ViewMatchers.withId(R.id.option_soft_right)).perform(ViewActions.click())
         } else {
             Espresso.onView(ViewMatchers.withId(R.id.view)).perform(ViewActions.click())
         }
@@ -127,7 +127,7 @@ abstract class BaseInstrumentationTest : BaseTest() {
     }
 
     fun applyCrop() {
-        Espresso.onView(ViewMatchers.withId(R.id.option_dialog_bottom_apply)).perform(ViewActions.click())
+        Espresso.onView(ViewMatchers.withId(R.id.option_soft_right)).perform(ViewActions.click())
     }
 
     /** Closes a dialog keeping what it previewed: the crop and zoom dialogs have no close button. */
